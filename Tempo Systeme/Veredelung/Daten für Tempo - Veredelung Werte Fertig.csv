@@ -1,0 +1,14 @@
+Tempo +,Tempo Ins.,Level,Base Cost,Discounted Cost,Wish Credits,Veredlungszeichen
+0,0,1,0,-,-,-
+40,40,1 → 2,10,-,-,Niedrige Veredelungszeichen
+45,85,2 → 3,20,10,10,Niedrige Veredelungszeichen
+40,125,3 → 4,30,15,15,Niedrige Veredelungszeichen
+40,165,4 → 5,40,25,15,Mittlere Veredelungszeichen
+45,210,5 → 6,70,50,20,Mittlere Veredelungszeichen
+40,250,6 → 7,100,75,25,Mittlere Veredelungszeichen
+65,315,7 → 8,200,160,40,Höhere Veredelungszeichen
+120,435,8 → 9,500,400,100,Höhere Veredelungszeichen
+230,665,9 → 10,1000,800,200,Höhere Veredelungszeichen
+245,910,10 → 11,1500,1250,250,Top Veredelungszeichen
+260,1170,11 → 12,2000,1700,300,Top Veredelungszeichen
+270,1440,12 → 13,2500,2150,350,Top Veredelungszeichen

@@ -1,0 +1,40 @@
+# Logdateien jedes Programmlaufs
+logs/
+
+# Persönliche Profile (Level, Paketbestände) - wird beim ersten Start neu erzeugt
+user_settings.json
+
+# Sicherungskopien von Datenmigrationen
+*.sql.bak
+
+# Lokale SQLite-Datenbank und DB-Browser-Arbeitsdatei; die Daten liegen als
+# dbtempo.sql im Repo, die .db wird daraus lokal erzeugt
+*.db
+*.sqlite
+*.sqlite3
+*.sqbpro
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+
+# Betriebssystem
+Thumbs.db
+desktop.ini
+.DS_Store
