@@ -1,8 +1,23 @@
 # Tempo Calculator (Naruto Online)
 
-Lokaler Optimizer für Kampfkraft-Pakete und Tempo-Systeme. Keine Online-Anbindung, keine Telemetrie.
+Lokaler Optimizer für Kampfkraft-Pakete, weiteres Paket-Inventar und lose Items. Keine Online-Anbindung, keine Telemetrie.
 
 ![GUI](docs/screenshot.png)
+
+## Regionen
+
+Jede Region hat **andere Pakete und Tempo-Daten**. Aktuell ist nur **Europa** befüllt (`dbtempo.sql`). Amerika und Asien sind Platzhalter: Umschalten geht, der Optimizer startet dort erst, wenn Daten liegen.
+
+Die Region wird pro Profil gespeichert (Combobox in der Kopfzeile). Register: `regions.json`.
+
+## Inventar
+
+Unter **Pakete & Inventar**:
+
+- alle Paketarten der gewählten Region (nicht nur Kampfkraft-Pakete)
+- lose Items (Fragmente, Flaschen, Verträge, …)
+
+Der Optimizer verbraucht zuerst das Item-Inventar, den Rest decken Pakete. Das Ergebnis listet beides getrennt.
 
 ## Für Spieler (ohne Python)
 
@@ -34,10 +49,13 @@ CLI-Beispiel (Paketanzahl):
 python power_pack_optimizer.py --kraft1 400 --kraft2 0
 ```
 
-Datenquelle ist standardmäßig `dbtempo.sql`. Alternativen:
+Region erzwingen: `--region eu` (oder `na` / `asia`).
+
+Datenquelle ist standardmäßig der Dump der Region. Alternativen:
 
 - `--use-csv` — CSVs unter `Tempo Systeme`
 - `--use-mysql` — lokale MySQL-Datenbank (Passwort nicht in die Kommandozeile schreiben)
+- `--db pfad.sql` — expliziter Dump
 
 ## Windows-EXE neu bauen
 
@@ -54,7 +72,8 @@ Ergebnis: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (Runtime u
 | Datei / Ordner | Rolle |
 |---|---|
 | `power_pack_optimizer.py` | Optimizer + GUI |
-| `dbtempo.sql` | Tempo- und Paketdaten |
+| `regions.json` | Regionen-Register |
+| `dbtempo.sql` | Tempo- und Paketdaten (Europa) |
 | `Tempo Systeme/` | CSV-Quellen |
 | `generate_tempo_sql.py` | SQL-Dump aus CSVs erzeugen |
 | `fix_geheimrollen_costs.py` | Einmalige Korrektur der Geheimrollen-Kosten |

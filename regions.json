@@ -1,0 +1,20 @@
+{
+  "default": "eu",
+  "regions": [
+    {
+      "id": "eu",
+      "name": "Europa",
+      "db": "dbtempo.sql"
+    },
+    {
+      "id": "na",
+      "name": "Amerika",
+      "db": null
+    },
+    {
+      "id": "asia",
+      "name": "Asien",
+      "db": null
+    }
+  ]
+}

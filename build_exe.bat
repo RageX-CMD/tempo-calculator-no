@@ -13,6 +13,7 @@ if errorlevel 1 (
 
 python -m PyInstaller --noconfirm --clean --windowed --onedir --name TempoCalculator ^
     --add-data "dbtempo.sql;." ^
+    --add-data "regions.json;." ^
     --add-data "Tempo Systeme;Tempo Systeme" ^
     power_pack_optimizer.py
 

@@ -32,9 +32,31 @@ def _resource_dir() -> Path:
 
 
 USER_SETTINGS_PATH = _writable_dir() / "user_settings.json"
+REGIONS_PATH = _resource_dir() / "regions.json"
 DEFAULT_SQLITE_DUMP_PATH = _resource_dir() / "dbtempo.sql"
 LOG_DIR = _writable_dir() / "logs"
 LOG_KEEP_RUNS = 20
+DEFAULT_REGION_ID = "eu"
+
+ITEM_DISPLAY_NAMES: Dict[str, str] = {
+    "training_potion": "Trainingstrank",
+    "cave_key": "Höhlenschlüssel",
+    "secret_scroll_fragment": "Geheimrollen-Fragmente",
+    "bottle_of_truth": "Flaschen der Wahrheit",
+    "myoboku_balance": "Gabe des Myoboku-Bergs",
+    "myoboku_control": "Weisheit des Myoboku-Bergs",
+    "myoboku_toad": "Erfahrung des Myoboku-Bergs",
+    "myoboku_tai": "Ernte auf dem Myoboku-Berg",
+    "myoboku_ninjutsu": "Nin-Jutsu Myoboku-Berg",
+    "refine_mark_low": "Niedrige Veredelungszeichen",
+    "refine_mark_mid": "Mittlere Veredelungszeichen",
+    "refine_mark_high": "Höhere Veredelungszeichen",
+    "refine_mark_top": "Top Veredelungszeichen",
+    "unseal_mark": "Entsiegelungszeichen",
+    "amulet_stone": "Amulettsteine",
+    "summon_contract": "Beschwörungsverträge",
+    "combat_tactic_fragment_choice_pack": "Kampftaktikfragment-Auswahlpaket",
+}
 
 logger = logging.getLogger("tempo_optimizer")
 
@@ -231,22 +253,111 @@ TEAMARBEIT_STEP_TEMPO: Dict[int, Dict[int, float]] = {
 # Training potion cost per step; loaded from the Teamarbeit CSV.
 TEAMARBEIT_COST_PER_NODE: Dict[int, int] = {}
 
-# Items required for tempo upgrades but not redeemable from Kampfkraft packs.
-# The optimizer still counts their tempo costs; pack feasibility checks only
-# the remaining items (e.g. Geister need unseal_mark from packs + contracts elsewhere).
-EXTERNALLY_SOURCED_ITEMS = frozenset({"summon_contract"})
+def _item_display_name(item_type: str) -> str:
+    """EN: Human-readable item name for the GUI and result text.
+
+    DE: Lesbarer Itemname für Oberfläche und Ergebnistext.
+    """
+    return ITEM_DISPLAY_NAMES.get(item_type, item_type)
+
+
+def _load_region_registry() -> Dict:
+    """EN: Read regions.json (id, display name, optional SQL dump path).
+
+    DE: Liest regions.json (id, Anzeigename, optionaler SQL-Dump).
+    """
+    fallback = {
+        "default": DEFAULT_REGION_ID,
+        "regions": [{"id": DEFAULT_REGION_ID, "name": "Europa", "db": "dbtempo.sql"}],
+    }
+    if not REGIONS_PATH.exists():
+        return fallback
+    try:
+        with REGIONS_PATH.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data, dict) or not data.get("regions"):
+            return fallback
+        return data
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        logger.exception("Could not read %s - using Europa as the only region", REGIONS_PATH)
+        return fallback
+
+
+def _region_by_id(region_id: str) -> Optional[Dict]:
+    """EN: Look up one region entry, or None.
+
+    DE: Findet einen Regionseintrag oder None.
+    """
+    wanted = (region_id or DEFAULT_REGION_ID).strip()
+    for entry in _load_region_registry().get("regions", []):
+        if str(entry.get("id")) == wanted:
+            return entry
+    return None
+
+
+def _region_display_name(region_id: str) -> str:
+    """EN: Display name for a region id.
+
+    DE: Anzeigename einer Regions-Id.
+    """
+    entry = _region_by_id(region_id)
+    if entry:
+        return str(entry.get("name") or region_id)
+    return region_id or DEFAULT_REGION_ID
+
+
+def _region_db_path(region_id: str) -> Optional[Path]:
+    """EN: Path to the region's SQL dump, or None if that region has no data yet.
+
+    DE: Pfad zum SQL-Dump der Region, oder None wenn noch keine Daten da sind.
+    """
+    entry = _region_by_id(region_id)
+    if not entry:
+        return None
+    db_name = entry.get("db")
+    if not db_name:
+        return None
+    return _resource_dir() / str(db_name)
+
+
+def _profile_region_id(profile_data: Dict) -> str:
+    """EN: Region stored on a profile, defaulting to Europa.
+
+    DE: Region eines Profils, Standard Europa.
+    """
+    region_id = str(profile_data.get("region") or DEFAULT_REGION_ID).strip()
+    if _region_by_id(region_id) is None:
+        return DEFAULT_REGION_ID
+    return region_id
 
 
 def _pack_relevant_items_needed(items_needed: Dict[str, float]) -> Dict[str, float]:
-    """EN: Reduce an item requirement to those items that packs can actually supply.
+    """EN: Drop zero-count entries from an item requirement dict.
 
-    DE: Reduziert eine Item-Anforderung auf die Items, die Pakete überhaupt liefern können.
+    DE: Entfernt Null-Mengen aus einer Item-Anforderung.
     """
-    return {
-        item: need
-        for item, need in items_needed.items()
-        if need > 0 and item not in EXTERNALLY_SOURCED_ITEMS
-    }
+    return {item: need for item, need in items_needed.items() if need > 0}
+
+
+def _apply_item_inventory(
+    items_needed: Dict[str, float],
+    item_inventory: Dict[str, int],
+) -> Tuple[Dict[str, float], Dict[str, float]]:
+    """EN: Cover as much demand as possible from loose inventory; return remainder + spent.
+
+    DE: Deckt so viel Bedarf wie möglich aus dem losen Inventar; Restbedarf und Verbrauch.
+    """
+    remaining: Dict[str, float] = {}
+    consumed: Dict[str, float] = {}
+    for item, need in _pack_relevant_items_needed(items_needed).items():
+        have = float(item_inventory.get(item, 0) or 0)
+        used = min(need, have) if have > 0 else 0.0
+        if used > 0:
+            consumed[item] = used
+        rest = need - used
+        if rest > 0:
+            remaining[item] = rest
+    return remaining, consumed
 
 
 # Pack options for each pack type. Each pack can be redeemed for exactly one reward.
@@ -1715,8 +1826,9 @@ def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[floa
 def optimize_pack_allocation(
     pack_inventory: Dict[str, int],
     pack_type_options: Dict[str, List[PackOption]],
-    progress_callback=None
-) -> Tuple[Dict[Tuple[str, str], int], float, Dict[str, UpgradeSummary]]:
+    progress_callback=None,
+    item_inventory: Optional[Dict[str, int]] = None,
+) -> Tuple[Dict[Tuple[str, str], int], float, Dict[str, UpgradeSummary], Dict[str, float]]:
     """EN: Find the pack allocation that yields the most tempo, using a beam search.
 
     The search walks through the systems one at a time. A "state" is the vector of items
@@ -1739,20 +1851,23 @@ def optimize_pack_allocation(
     Rückgabe: (Paketaufteilung, gesamter Tempo-Gewinn, Ausbaustufen pro System).
     """
     run_started = time.monotonic()
+    stock = {k: int(v) for k, v in (item_inventory or {}).items() if int(v) > 0}
     logger.info("Starting optimization...")
     logger.debug("Pack inventory: %s", pack_inventory)
+    logger.debug("Item inventory: %s", stock)
     logger.debug("Current levels: %s", {k: v for k, v in sorted(current_levels.items()) if v})
     logger.debug("Teamarbeit roster: %s", teamarbeit_roster)
     item_types = _get_relevant_item_types()
     if not item_types:
         logger.warning("No tempo-relevant item types found - nothing to optimize.")
-        return {}, 0.0, {}
+        return {}, 0.0, {}, {}
         
     initial_items = tuple(0.0 for _ in item_types)
     states = {initial_items: (0.0, {})}
     memo_satisfiable = {}
     
     total_packs = sum(pack_inventory.values())
+    stock_by_index = [float(stock.get(item, 0) or 0) for item in item_types]
     max_yields = []
     for item in item_types:
         y = 0
@@ -1836,17 +1951,16 @@ def optimize_pack_allocation(
                     new_items[idx] += v
                 new_items_tuple = tuple(new_items)
                 
-                # Fast pre-filter
+                # Fast pre-filter (demand minus loose inventory, then packs)
                 min_packs = 0.0
                 impossible = False
                 for i, val in enumerate(new_items_tuple):
-                    if val > 0:
-                        if item_types[i] in EXTERNALLY_SOURCED_ITEMS:
-                            continue
+                    remaining_val = val - stock_by_index[i]
+                    if remaining_val > 0:
                         if max_yields[i] == 0:
                             impossible = True
                             break
-                        min_packs += val / max_yields[i]
+                        min_packs += remaining_val / max_yields[i]
                 if impossible or min_packs > total_packs:
                     continue
 
@@ -1854,7 +1968,10 @@ def optimize_pack_allocation(
                     items_needed_dict = _pack_relevant_items_needed(
                         {item_types[i]: val for i, val in enumerate(new_items_tuple) if val > 0}
                     )
-                    memo_satisfiable[new_items_tuple] = _check_feasible_fast(items_needed_dict, pack_inventory, pack_type_options)
+                    remaining_needed, _ = _apply_item_inventory(items_needed_dict, stock)
+                    memo_satisfiable[new_items_tuple] = _check_feasible_fast(
+                        remaining_needed, pack_inventory, pack_type_options
+                    )
                 
                 is_sat = memo_satisfiable[new_items_tuple]
                 
@@ -1895,7 +2012,7 @@ def optimize_pack_allocation(
 
     if not states:
         logger.warning("No feasible states left after processing all systems.")
-        return {}, 0.0, {}
+        return {}, 0.0, {}, {}
         
     best_items = max(states.keys(), key=lambda k: states[k][0])
     best_tempo, best_summaries = states[best_items]
@@ -1905,15 +2022,16 @@ def optimize_pack_allocation(
     best_items_needed = _pack_relevant_items_needed(
         {item_types[i]: val for i, val in enumerate(best_items) if val > 0}
     )
-    is_sat, best_alloc = _greedy_pack_allocation(best_items_needed, pack_inventory, pack_type_options)
+    remaining_needed, inventory_used = _apply_item_inventory(best_items_needed, stock)
+    is_sat, best_alloc = _greedy_pack_allocation(remaining_needed, pack_inventory, pack_type_options)
     if not is_sat:
         # Should not happen (best_items was already confirmed feasible by the fast
         # relaxation check above) - fail safe rather than crash.
-        logger.error("Greedy allocation failed for a state that passed the feasibility check: %s", best_items_needed)
+        logger.error("Greedy allocation failed for a state that passed the feasibility check: %s", remaining_needed)
         best_alloc = {}
     
     logger.info("Optimization finished in %.2fs", time.monotonic() - run_started)
-    return best_alloc, best_tempo, best_summaries
+    return best_alloc, best_tempo, best_summaries, inventory_used
 
 
 def format_allocation_summary(
@@ -1922,10 +2040,11 @@ def format_allocation_summary(
     total_speed_gain: float,
     title: str,
     total_packs: int,
+    inventory_used: Optional[Dict[str, float]] = None,
 ) -> str:
-    """EN: Render the result as readable text: pack choices plus upgrades per system.
+    """EN: Render the result as readable text: inventory, pack choices, upgrades.
 
-    DE: Formatiert das Ergebnis als lesbaren Text: Paketwahl und Ausbaustufen pro System.
+    DE: Formatiert das Ergebnis als lesbaren Text: Inventar, Paketwahl, Ausbaustufen.
     """
     lines: List[str] = []
     lines.append(title)
@@ -1933,14 +2052,21 @@ def format_allocation_summary(
     lines.append(f"Total packs available: {total_packs}")
     lines.append(f"Total estimated speed gain: {total_speed_gain:.1f}")
     lines.append("")
-    if not allocation:
-        lines.append("No positive tempo allocation was found for the available pack configuration.")
+    used_inv = {k: v for k, v in (inventory_used or {}).items() if v > 0}
+    if not allocation and not used_inv:
+        lines.append("No positive tempo allocation was found for the available pack/item configuration.")
         return "\n".join(lines)
 
-    lines.append("Pack selections:")
-    for (pack_type, description), count in sorted(allocation.items()):
-        lines.append(f"- {count} x {description} ({pack_type})")
-    lines.append("")
+    if used_inv:
+        lines.append("Inventory used (loose items):")
+        for item_type, count in sorted(used_inv.items(), key=lambda kv: _item_display_name(kv[0])):
+            lines.append(f"- {count:g} x {_item_display_name(item_type)}")
+        lines.append("")
+    if allocation:
+        lines.append("Packs redeemed:")
+        for (pack_type, description), count in sorted(allocation.items()):
+            lines.append(f"- {count} x {description} ({pack_type})")
+        lines.append("")
     lines.append("Selected system upgrades:")
     for summary in summaries.values():
         if summary.system_name == "Teamarbeit":
@@ -1968,7 +2094,10 @@ def _load_user_settings() -> Dict:
     Fehlers.
     """
     if not USER_SETTINGS_PATH.exists():
-        return {"active_profile": "Default", "profiles": {"Default": {"levels": {}, "pack_inventory": {}}}}
+        return {
+            "active_profile": "Default",
+            "profiles": {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}},
+        }
     try:
         with USER_SETTINGS_PATH.open("r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -1981,16 +2110,25 @@ def _load_user_settings() -> Dict:
                             {key: int(value) for key, value in data.get("levels", {}).items()}
                         ),
                         "pack_inventory": {key: int(value) for key, value in data.get("pack_inventory", {}).items()},
+                        "item_inventory": {key: int(value) for key, value in data.get("item_inventory", {}).items()},
+                        "region": str(data.get("region") or DEFAULT_REGION_ID),
                     }
                 }
             }
         for profile in data.get("profiles", {}).values():
-            if isinstance(profile, dict) and isinstance(profile.get("levels"), dict):
+            if not isinstance(profile, dict):
+                continue
+            if isinstance(profile.get("levels"), dict):
                 profile["levels"] = _migrate_schriftstein_levels(profile["levels"])
+            profile.setdefault("item_inventory", {})
+            profile.setdefault("region", DEFAULT_REGION_ID)
         return data
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         logger.exception("Could not read %s - falling back to an empty default profile", USER_SETTINGS_PATH)
-        return {"active_profile": "Default", "profiles": {"Default": {"levels": {}, "pack_inventory": {}}}}
+        return {
+            "active_profile": "Default",
+            "profiles": {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}},
+        }
 
 def _save_user_settings(settings_data: Dict) -> None:
     """EN: Write all profiles back to user_settings.json.
@@ -2300,24 +2438,14 @@ def _make_scrollable_area(parent: tk.Widget) -> tk.Frame:
     return inner
 
 
-def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[str, List[PackOption]]) -> None:
-    """EN: Build and run the whole window: header, sidebar, pages, footer.
+def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[str, List[PackOption]]) -> str:
+    """EN: Build and run the whole window. Returns "reload" if the region changed.
 
-    Layout: a header with the profile selector, a sidebar whose entries raise one page each
-    (one per category, plus "Pakete" and "Ergebnis"), and a footer with status and the
-    Optimize button. The optimization itself runs in a background thread so the window
-    stays responsive.
-
-    DE: Baut das gesamte Fenster auf und startet es: Kopfzeile, Seitenleiste, Seiten, Fußzeile.
-
-    Aufbau: eine Kopfzeile mit der Profilauswahl, eine Seitenleiste, deren Einträge jeweils
-    eine Seite nach vorn holen (eine pro Kategorie, dazu "Pakete" und "Ergebnis"), und eine
-    Fußzeile mit Status und Optimieren-Button. Die Optimierung selbst läuft in einem
-    Hintergrund-Thread, damit das Fenster bedienbar bleibt.
+    DE: Baut das gesamte Fenster auf. Gibt "reload" zurück, wenn die Region gewechselt wurde.
     """
     if tk is None or scrolledtext is None:
         logger.error("Tkinter is not available. Please run the script with command-line arguments instead.")
-        return
+        return "quit"
 
     _ensure_teamarbeit_config()
 
@@ -2330,13 +2458,26 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
     settings_data = _load_user_settings()
     active_profile = tk.StringVar(value=settings_data.get("active_profile", "Default"))
-    profiles = settings_data.get("profiles", {"Default": {"levels": {}, "pack_inventory": {}}})
+    profiles = settings_data.get("profiles", {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}})
+    close_action = {"mode": "quit"}
+    region_registry = _load_region_registry()
+    region_ids = [str(entry.get("id")) for entry in region_registry.get("regions", [])]
+    region_names = {str(entry.get("id")): str(entry.get("name") or entry.get("id")) for entry in region_registry.get("regions", [])}
+    loaded_region_id = _profile_region_id(profiles.get(active_profile.get(), {}))
 
     current_level_vars: Dict[str, tk.StringVar] = {}
     pack_vars: Dict[str, tk.StringVar] = {}
+    item_vars: Dict[str, tk.StringVar] = {}
     teamarbeit_var: tk.StringVar = tk.StringVar(value="")
+    region_name_to_id = {name: rid for rid, name in region_names.items()}
+    region_var = tk.StringVar(
+        value=region_names.get(
+            _profile_region_id(profiles.get(active_profile.get(), {})),
+            region_names.get(DEFAULT_REGION_ID, "Europa"),
+        )
+    )
 
-    def _collect_gui_settings() -> Tuple[Dict[str, int], Dict[str, int]]:
+    def _collect_gui_settings() -> Tuple[Dict[str, int], Dict[str, int], Dict[str, int]]:
         """EN: Read all input fields; raises ValueError after reporting an invalid entry.
 
         DE: Liest alle Eingabefelder; löst ValueError aus, nachdem ein ungültiger Wert
@@ -2373,7 +2514,11 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             pack_type: _parse_int_value(var.get(), pack_type)
             for pack_type, var in pack_vars.items()
         }
-        return gui_current_levels, gui_pack_inventory
+        gui_item_inventory = {
+            item_type: _parse_int_value(var.get(), _item_display_name(item_type))
+            for item_type, var in item_vars.items()
+        }
+        return gui_current_levels, gui_pack_inventory, gui_item_inventory
 
     def _collect_teamarbeit_roster() -> Dict[Tuple[int, int], int]:
         """EN: Parse the Teamarbeit input field and report a malformed entry.
@@ -2393,13 +2538,17 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         übersprungen.
         """
         try:
-            levels, packs = _collect_gui_settings()
+            levels, packs, items = _collect_gui_settings()
             roster = _collect_teamarbeit_roster()
             prof_name = active_profile.get()
+            previous = profiles.get(prof_name, {})
+            region_id = region_name_to_id.get(region_var.get(), previous.get("region", DEFAULT_REGION_ID))
             profiles[prof_name] = {
                 "levels": levels,
                 "pack_inventory": packs,
+                "item_inventory": items,
                 "teamarbeit_roster": _serialize_teamarbeit_roster(roster),
+                "region": region_id,
             }
             settings_data["profiles"] = profiles
             settings_data["active_profile"] = prof_name
@@ -2414,7 +2563,15 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         """
         _persist_gui_settings() # Save current before switching
         prof = active_profile.get()
-        p_data = profiles.get(prof, {"levels": {}, "pack_inventory": {}})
+        p_data = profiles.get(prof, {"levels": {}, "pack_inventory": {}, "item_inventory": {}})
+        new_region = _profile_region_id(p_data)
+        if new_region != loaded_region_id:
+            settings_data["active_profile"] = prof
+            settings_data["profiles"] = profiles
+            _save_user_settings(settings_data)
+            close_action["mode"] = "reload"
+            root.destroy()
+            return
         for system in power_systems:
             if system.name in current_level_vars:
                 stored_level = int(p_data.get("levels", {}).get(system.name, 0))
@@ -2422,9 +2579,12 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
                     current_level_vars[system.name].set(_format_geist_level(stored_level))
                 else:
                     current_level_vars[system.name].set(str(stored_level))
-        for ptype in initial_pack_inventory.keys():
+        for ptype in pack_vars:
             pack_vars[ptype].set(str(p_data.get("pack_inventory", {}).get(ptype, 0)))
+        for item_type in item_vars:
+            item_vars[item_type].set(str(p_data.get("item_inventory", {}).get(item_type, 0)))
         teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data)))
+        region_var.set(region_names.get(_profile_region_id(p_data), region_names.get(DEFAULT_REGION_ID, "Europa")))
 
     def _new_profile():
         """EN: Ask for a name and add an empty profile (all levels 0).
@@ -2434,7 +2594,13 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         _persist_gui_settings()
         name = simpledialog.askstring("Neues Profil", "Name des neuen Profils:")
         if name and name not in profiles:
-            profiles[name] = {"levels": {}, "pack_inventory": {}, "teamarbeit_roster": {}}
+            profiles[name] = {
+                "levels": {},
+                "pack_inventory": {},
+                "item_inventory": {},
+                "teamarbeit_roster": {},
+                "region": DEFAULT_REGION_ID,
+            }
             profile_cb["values"] = list(profiles.keys())
             active_profile.set(name)
             _on_profile_change()
@@ -2446,11 +2612,59 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     header_left.pack(side=tk.LEFT, padx=20, pady=(14, 12))
     tk.Label(header_left, text="Tempo Optimizer", bg=UI_PANEL, fg=UI_TEXT, font=UI_FONT_TITLE, anchor="w").pack(anchor="w")
     tk.Label(
-        header_left, text="Naruto Online · Kampfkraft-Paket-Planer", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_SMALL, anchor="w"
+        header_left, text="Naruto Online · Tempo-Planer (Pakete + Inventar)", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_SMALL, anchor="w"
+    ).pack(anchor="w")
+    tk.Label(
+        header_left,
+        text="Regionen haben unterschiedliche Pakete und Tempo-Daten.",
+        bg=UI_PANEL,
+        fg=UI_MUTED,
+        font=UI_FONT_SMALL,
+        anchor="w",
     ).pack(anchor="w")
 
     header_right = tk.Frame(header, bg=UI_PANEL)
     header_right.pack(side=tk.RIGHT, padx=20, pady=16)
+    tk.Label(header_right, text="Region", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL).pack(side=tk.LEFT, padx=(0, 8))
+
+    def _on_region_change(_event=None) -> None:
+        """EN: Persist, warn, then reload the GUI with the region's data.
+
+        DE: Speichert, warnt, und lädt die Oberfläche mit den Regionsdaten neu.
+        """
+        new_id = region_name_to_id.get(region_var.get(), DEFAULT_REGION_ID)
+        old_id = _profile_region_id(profiles.get(active_profile.get(), {}))
+        if new_id == old_id:
+            return
+        if messagebox is not None:
+            ok = messagebox.askokcancel(
+                "Region wechseln",
+                "Jede Region hat andere Pakete und Tempo-Inhalte.\n"
+                "Amerika und Asien haben noch keine Daten — der Optimizer startet dort nicht.\n\n"
+                "Die Oberfläche wird neu geladen.",
+            )
+            if not ok:
+                region_var.set(region_names.get(old_id, region_names.get(DEFAULT_REGION_ID, "Europa")))
+                return
+        _persist_gui_settings()
+        prof_name = active_profile.get()
+        if prof_name in profiles:
+            profiles[prof_name]["region"] = new_id
+            settings_data["profiles"] = profiles
+            _save_user_settings(settings_data)
+        close_action["mode"] = "reload"
+        root.destroy()
+
+    region_cb = ttk.Combobox(
+        header_right,
+        textvariable=region_var,
+        state="readonly",
+        values=[region_names[rid] for rid in region_ids],
+        width=14,
+        style="Dark.TCombobox",
+    )
+    region_cb.pack(side=tk.LEFT, padx=(0, 16))
+    region_cb.bind("<<ComboboxSelected>>", _on_region_change)
     tk.Label(header_right, text="Profil", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL).pack(side=tk.LEFT, padx=(0, 8))
     profile_cb = ttk.Combobox(
         header_right,
@@ -2479,7 +2693,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     nav_frame.pack(fill=tk.X)
     tk.Label(
         sidebar,
-        text=f"Tempo-Daten aus\ndbtempo.sql\n\nLogs in\n{LOG_DIR.name}/",
+        text=f"Region:\n{region_var.get()}\n\nTempo-Daten aus\ndbtempo.sql\n\nLogs in\n{LOG_DIR.name}/",
         bg=UI_SIDEBAR,
         fg="#5c718a",
         font=UI_FONT_SMALL,
@@ -2647,20 +2861,62 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         for column in range(columns):
             host.grid_columnconfigure(column * 2 + 1, weight=1)
 
-    packs_page = _add_page("Pakete")
+    packs_page = _add_page("Pakete & Inventar")
     packs_body = _make_card(
         packs_page,
-        "Paket-Inventar",
-        "Anzahl der verfügbaren Kampfkraft-Pakete eintragen. Leeres Feld zählt als 0.",
+        "Pakete der Region",
+        "Alle Paketarten dieser Region. Leeres Feld zählt als 0. Inhalte unterscheiden sich je Region.",
     )
-    for pack_row, pack_type in enumerate(sorted(initial_pack_inventory)):
+    pack_types = sorted(set(list(initial_pack_inventory.keys()) + list(pack_type_options.keys())))
+    if not pack_types:
         tk.Label(
-            packs_body, text=pack_type, bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL, anchor="w", width=30
+            packs_body,
+            text="Für diese Region liegen noch keine Paketdaten vor.",
+            bg=UI_PANEL,
+            fg=UI_MUTED,
+            font=UI_FONT_SMALL,
+            anchor="w",
+            justify=tk.LEFT,
+        ).grid(row=0, column=0, sticky="w", pady=5)
+    for pack_row, pack_type in enumerate(pack_types):
+        tk.Label(
+            packs_body, text=pack_type, bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL, anchor="w", width=36
         ).grid(row=pack_row, column=0, sticky="w", padx=(2, 10), pady=5)
         var = tk.StringVar(value=str(prof_data.get("pack_inventory", {}).get(pack_type, 0)))
         pack_vars[pack_type] = var
         _make_entry(packs_body, var, 8).grid(row=pack_row, column=1, sticky="w", pady=5)
     packs_body.grid_columnconfigure(1, weight=1)
+
+    item_types_for_gui = _get_relevant_item_types()
+    items_body = _make_card(
+        packs_page,
+        "Item-Inventar",
+        "Lose Items aus dem Inventar. Der Optimizer zieht sie zuerst ab, den Rest decken Pakete.",
+    )
+    items_host = _make_scrollable_area(items_body) if len(item_types_for_gui) > 12 else items_body
+    if not item_types_for_gui:
+        tk.Label(
+            items_host,
+            text="Keine Item-Kosten geladen (Region ohne Tempo-Daten).",
+            bg=UI_PANEL,
+            fg=UI_MUTED,
+            font=UI_FONT_SMALL,
+            anchor="w",
+        ).grid(row=0, column=0, sticky="w", pady=5)
+    for item_row, item_type in enumerate(item_types_for_gui):
+        tk.Label(
+            items_host,
+            text=_item_display_name(item_type),
+            bg=UI_PANEL,
+            fg=UI_MUTED,
+            font=UI_FONT_LABEL,
+            anchor="w",
+            width=36,
+        ).grid(row=item_row, column=0, sticky="w", padx=(2, 10), pady=4)
+        var = tk.StringVar(value=str(prof_data.get("item_inventory", {}).get(item_type, 0)))
+        item_vars[item_type] = var
+        _make_entry(items_host, var, 8).grid(row=item_row, column=1, sticky="w", pady=4)
+    items_host.grid_columnconfigure(1, weight=1)
 
     result_page = _add_page("Ergebnis")
 
@@ -2750,6 +3006,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         optimal_allocation: Dict[Tuple[str, str], int],
         optimal_gain: float,
         optimal_summaries: Dict[str, UpgradeSummary],
+        inventory_used: Optional[Dict[str, float]] = None,
     ) -> None:
         """EN: Show the finished result: KPI tiles, text output, exports, status.
 
@@ -2767,21 +3024,25 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             tk.END,
             format_allocation_summary(
                 optimal_allocation, optimal_summaries, optimal_gain,
-                "Optimal Pack Allocation", total_packs,
+                "Optimal Pack Allocation", total_packs, inventory_used,
             ),
         )
-        output_box.insert(tk.END, "\n\nHinweis: Der Optimierer nutzt die geladenen Tempo-Daten und die auswählbaren Paket-Inhalte.")
+        output_box.insert(
+            tk.END,
+            "\n\nHinweis: Lose Inventar-Items werden zuerst verbraucht, danach Pakete der gewählten Region.",
+        )
         logger.info(
-            "Result: tempo %.1f, %d packs used of %d, %d systems upgraded",
+            "Result: tempo %.1f, %d packs used of %d, %d systems upgraded, inventory items %s",
             optimal_gain,
             sum(optimal_allocation.values()),
             total_packs,
             len(optimal_summaries),
+            inventory_used or {},
         )
         logger.debug(
             "Result detail:\n%s",
             format_allocation_summary(
-                optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs
+                optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs, inventory_used
             ),
         )
         stat_gain.configure(text=f"{optimal_gain:.0f}")
@@ -2808,7 +3069,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         btn_exp_txt.config(state=tk.DISABLED)
         
         try:
-            gui_current_levels, gui_pack_inventory = _collect_gui_settings()
+            gui_current_levels, gui_pack_inventory, gui_item_inventory = _collect_gui_settings()
             gui_teamarbeit_roster = _collect_teamarbeit_roster()
         except ValueError:
             logger.warning("Optimization aborted: invalid input values")
@@ -2818,10 +3079,18 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
         _persist_gui_settings()
 
-        if not any(count > 0 for count in gui_pack_inventory.values()):
-            logger.warning("Optimization aborted: no packs entered")
-            _select_page("Pakete")
-            _set_status("Keine Pakete eingetragen.", "#e05561")
+        if not power_systems:
+            logger.warning("Optimization aborted: no tempo data for this region")
+            _set_status("Für diese Region liegen noch keine Tempo-/Paketdaten vor.", "#e05561")
+            optimize_button.config(state=tk.NORMAL)
+            return
+
+        if not any(count > 0 for count in gui_pack_inventory.values()) and not any(
+            count > 0 for count in gui_item_inventory.values()
+        ):
+            logger.warning("Optimization aborted: no packs or items entered")
+            _select_page("Pakete & Inventar")
+            _set_status("Keine Pakete und keine Inventar-Items eingetragen.", "#e05561")
             optimize_button.config(state=tk.NORMAL)
             return
 
@@ -2850,8 +3119,11 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
                 root.after(0, lambda: _set_status(msg, UI_ACCENT))
 
             try:
-                optimal_allocation, optimal_gain, optimal_summaries = optimize_pack_allocation(
-                    gui_pack_inventory, pack_type_options, progress_callback=update_progress
+                optimal_allocation, optimal_gain, optimal_summaries, inventory_used = optimize_pack_allocation(
+                    gui_pack_inventory,
+                    pack_type_options,
+                    progress_callback=update_progress,
+                    item_inventory=gui_item_inventory,
                 )
             except BaseException as exc:
                 logger.exception("Optimization failed")
@@ -2880,6 +3152,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
                     optimal_allocation,
                     optimal_gain,
                     optimal_summaries,
+                    inventory_used,
                 ),
             )
 
@@ -2888,7 +3161,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     optimize_button = _make_button(footer_inner, "Optimieren", _run_optimization, primary=True)
     optimize_button.pack(side=tk.RIGHT)
 
-    _select_page(visible_categories[0])
+    _select_page(visible_categories[0] if visible_categories else "Pakete & Inventar")
 
     def _on_close() -> None:
         """EN: Save the inputs before the window closes.
@@ -2900,6 +3173,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
     root.protocol("WM_DELETE_WINDOW", _on_close)
     root.mainloop()
+    return close_action["mode"]
 
 def parse_args() -> argparse.Namespace:
     """EN: Define and read the command line options.
@@ -2937,10 +3211,16 @@ def parse_args() -> argparse.Namespace:
         help="Load tempo system data from the local CSV files instead of dbtempo.sql",
     )
     parser.add_argument(
+        "--region",
+        type=str,
+        default=None,
+        help="Region id from regions.json (eu, na, asia). Default: profile region or eu",
+    )
+    parser.add_argument(
         "--db",
         type=str,
-        default=str(DEFAULT_SQLITE_DUMP_PATH),
-        help="Path to the dbtempo.sql dump to load tempo/pack data from (default: dbtempo.sql next to this script)",
+        default=None,
+        help="Path to a SQL dump (overrides the region's dump)",
     )
     parser.add_argument("--mysql-host", type=str, default="localhost", help="MySQL host")
     parser.add_argument("--mysql-port", type=int, default=3306, help="MySQL port")
@@ -2966,7 +3246,7 @@ def main() -> None:
     Ohne --kraft1/--kraft2 öffnet sich die Oberfläche; mit ihnen wird das Ergebnis auf der
     Konsole ausgegeben.
     """
-    global power_systems, raw_power_systems, current_levels
+    global power_systems, raw_power_systems, current_levels, teamarbeit_roster
     args = parse_args()
     log_path = _setup_logging(verbose=args.verbose)
     logger.debug("Arguments: %s", vars(args))
@@ -2979,77 +3259,106 @@ def main() -> None:
         "database": args.mysql_database,
     }
 
-    pack_type_options = power_pack_type_options
+    def _load_from_sources(region_id: str) -> Tuple[List[PowerSystem], Dict[str, List[PackOption]]]:
+        """EN: Load systems and pack types for one region (or CSV/MySQL/override dump).
 
-    if args.use_mysql:
-        try:
-            power_systems = _build_power_systems_from_mysql(mysql_config)
-        except Exception as exc:
-            logger.exception("Error loading tempo data from MySQL: %s", exc)
-            return
-    elif args.use_csv:
-        power_systems = _build_power_systems()
-    else:
-        db_path = Path(args.db)
-        try:
-            power_systems, loaded_pack_type_options = _load_from_sqlite(db_path)
-        except Exception as exc:
-            logger.exception("Error loading tempo data from %s: %s", db_path, exc)
-            return
-        if loaded_pack_type_options:
-            pack_type_options = loaded_pack_type_options
+        DE: Lädt Systeme und Paketarten für eine Region (oder CSV/MySQL/expliziten Dump).
+        """
+        loaded_packs = dict(power_pack_type_options)
+        loaded_systems: List[PowerSystem] = []
+        if args.use_mysql:
+            loaded_systems = _build_power_systems_from_mysql(mysql_config)
+            return loaded_systems, loaded_packs
+        if args.use_csv:
+            loaded_systems = _build_power_systems()
+            return loaded_systems, loaded_packs
+        if args.db:
+            db_path = Path(args.db)
+        else:
+            db_path = _region_db_path(region_id)
+        if db_path is None:
+            logger.warning(
+                "Region '%s' (%s) has no tempo/pack data yet",
+                region_id,
+                _region_display_name(region_id),
+            )
+            return [], {}
+        loaded_systems, region_packs = _load_from_sqlite(db_path)
+        if region_packs:
+            loaded_packs = region_packs
+        return loaded_systems, loaded_packs
 
-    power_systems = _expand_schriftstein_systems(power_systems)
-
-    if not power_systems:
-        logger.error("No tempo system data with both level and cost information could be loaded. Aborting.")
-        return
-
-    logger.debug("Loaded %d tempo systems", len(power_systems))
-
-    _ensure_teamarbeit_config()
-
-    raw_power_systems = power_systems
-
-    # Load saved profile (levels + pack inventory) so the CLI path behaves the
-    # same as the GUI instead of silently using all-zero levels/inventory.
     settings_data = _load_user_settings()
     profiles = settings_data.get("profiles", {})
     active_profile_name = settings_data.get("active_profile", "Default")
     profile_data = profiles.get(active_profile_name, {})
+    region_id = args.region or _profile_region_id(profile_data)
 
-    profile_levels = _migrate_schriftstein_levels({k: int(v) for k, v in profile_data.get("levels", {}).items()})
-    if profile_levels:
-        current_levels = {**current_levels, **profile_levels}
+    def _apply_profile_and_data(region_id: str) -> Tuple[Dict[str, int], Dict[str, List[PackOption]], Dict[str, int]]:
+        """EN: Reload systems for the region and apply the active profile inventories.
 
-    global teamarbeit_roster
-    teamarbeit_roster = _load_teamarbeit_roster_from_profile(profile_data)
+        DE: Lädt Systeme der Region neu und setzt Inventare aus dem aktiven Profil.
+        """
+        global power_systems, raw_power_systems, current_levels, teamarbeit_roster
+        settings_now = _load_user_settings()
+        profiles_now = settings_now.get("profiles", {})
+        active_name = settings_now.get("active_profile", "Default")
+        pdata = profiles_now.get(active_name, {})
+        effective_region = args.region or _profile_region_id(pdata)
+        if region_id:
+            effective_region = region_id
+        loaded_systems, loaded_packs = _load_from_sources(effective_region)
+        power_systems = _expand_schriftstein_systems(loaded_systems)
+        raw_power_systems = power_systems
+        logger.info("Region: %s (%s)", _region_display_name(effective_region), effective_region)
+        logger.debug("Loaded %d tempo systems", len(power_systems))
+        _ensure_teamarbeit_config()
+        profile_levels = _migrate_schriftstein_levels({k: int(v) for k, v in pdata.get("levels", {}).items()})
+        if profile_levels:
+            current_levels = {**current_levels, **profile_levels}
+        teamarbeit_roster = _load_teamarbeit_roster_from_profile(pdata)
+        pack_inventory = dict(power_pack_inventory)
+        pack_inventory.update({k: int(v) for k, v in pdata.get("pack_inventory", {}).items()})
+        for ptype in loaded_packs:
+            pack_inventory.setdefault(ptype, 0)
+        item_inventory = {k: int(v) for k, v in pdata.get("item_inventory", {}).items()}
+        return pack_inventory, loaded_packs, item_inventory
 
-    pack_inventory = dict(power_pack_inventory)
-    profile_packs = {k: int(v) for k, v in profile_data.get("pack_inventory", {}).items()}
-    if profile_packs:
-        pack_inventory.update(profile_packs)
-    for ptype in pack_type_options:
-        pack_inventory.setdefault(ptype, 0)
+    pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
 
     if args.kraft1 is not None:
         pack_inventory["Kampfkraft Paket"] = args.kraft1
     if args.kraft2 is not None:
         pack_inventory["Kampfkraft Paket 2"] = args.kraft2
 
-    if not pack_inventory:
-        pack_inventory = {"Kampfkraft Paket": 0, "Kampfkraft Paket 2": 0}
+    use_gui = args.gui or (args.kraft1 is None and args.kraft2 is None)
+    if use_gui:
+        while True:
+            settings_data = _load_user_settings()
+            active_profile_name = settings_data.get("active_profile", "Default")
+            profile_data = settings_data.get("profiles", {}).get(active_profile_name, {})
+            region_id = args.region or _profile_region_id(profile_data)
+            pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
+            if args.kraft1 is not None:
+                pack_inventory["Kampfkraft Paket"] = args.kraft1
+            if args.kraft2 is not None:
+                pack_inventory["Kampfkraft Paket 2"] = args.kraft2
+            logger.info("Starting GUI (profile '%s', region '%s')", active_profile_name, region_id)
+            try:
+                action = _build_gui(pack_inventory, pack_type_options)
+            finally:
+                logger.info("GUI closed")
+            if action != "reload":
+                break
+        return
 
-    if args.gui or (args.kraft1 is None and args.kraft2 is None):
-        logger.info("Starting GUI (profile '%s')", active_profile_name)
-        try:
-            _build_gui(pack_inventory, pack_type_options)
-        finally:
-            logger.info("GUI closed")
+    if not power_systems:
+        logger.error("No tempo system data for region '%s'. Aborting.", region_id)
         return
 
     logger.info("Power Pack Optimization for Naruto Online Tempo Systems")
     logger.info("=" * 55)
+    logger.info("Region: %s", _region_display_name(region_id))
     logger.info("Current tempo system levels:")
     for system in power_systems:
         logger.info("  - %s: Level %d", system.display_name, current_levels.get(system.name, 0))
@@ -3057,22 +3366,28 @@ def main() -> None:
     logger.info("Pack inventory:")
     for pack_type, count in pack_inventory.items():
         logger.info("  - %s: %d", pack_type, count)
+    logger.info("Item inventory:")
+    for item_type, count in sorted(item_inventory.items()):
+        if count:
+            logger.info("  - %s: %d", _item_display_name(item_type), count)
     logger.info("")
 
     total_packs = sum(pack_inventory.values())
 
     try:
-        optimal_allocation, optimal_gain, optimal_summaries = optimize_pack_allocation(
-            pack_inventory, pack_type_options
+        optimal_allocation, optimal_gain, optimal_summaries, inventory_used = optimize_pack_allocation(
+            pack_inventory, pack_type_options, item_inventory=item_inventory
         )
     except BaseException:
         logger.exception("Optimization failed")
         raise
     logger.info(
-        format_allocation_summary(optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs)
+        format_allocation_summary(
+            optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs, inventory_used
+        )
     )
     logger.info("")
-    logger.info("Note: The optimal allocation searches pack choices across available pack types and tempo-relevant items.")
+    logger.info("Note: Loose inventory is spent first; remaining cost is covered by regional packs.")
     if log_path:
         logger.info("Log written to %s", log_path)
 
