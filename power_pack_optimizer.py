@@ -32,6 +32,7 @@ def _resource_dir() -> Path:
 
 
 USER_SETTINGS_PATH = _writable_dir() / "user_settings.json"
+CUSTOM_PACKS_PATH = _writable_dir() / "custom_packs.json"
 REGIONS_PATH = _resource_dir() / "regions.json"
 DEFAULT_SQLITE_DUMP_PATH = _resource_dir() / "dbtempo.sql"
 LOG_DIR = _writable_dir() / "logs"
@@ -397,6 +398,234 @@ power_pack_type_options: Dict[str, List[PackOption]] = {
         PackOption("Kampfkraft Paket 2", "Kampftaktikfragment-Auswahlpaket x1", "combat_tactic_fragment_choice_pack", 1),
     ],
 }
+
+
+def _item_aliases() -> Dict[str, str]:
+    """EN: Map lowercased item ids and German display names to canonical item_type.
+
+    DE: Ordnet kleingeschriebene IDs und deutsche Anzeigenamen dem item_type zu.
+    """
+    aliases: Dict[str, str] = {}
+    for item_type, display in ITEM_DISPLAY_NAMES.items():
+        aliases[item_type.lower()] = item_type
+        aliases[display.lower()] = item_type
+    return aliases
+
+
+def _resolve_item_type(token: str) -> Optional[str]:
+    """EN: Accept an item id or German name; return the canonical item_type or None.
+
+    DE: Nimmt eine Item-ID oder den deutschen Namen; liefert den item_type oder None.
+    """
+    key = str(token or "").strip().lower()
+    if not key:
+        return None
+    return _item_aliases().get(key)
+
+
+def _pack_option_description(item_type: str, item_count: int) -> str:
+    """EN: Build the usual 'Display name xN' label for a pack reward.
+
+    DE: Baut die übliche Beschriftung 'Anzeigename xN' für eine Paketbelohnung.
+    """
+    return f"{_item_display_name(item_type)} x{item_count}"
+
+
+def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
+    """EN: Load extra pack types from custom_packs.json next to the program.
+
+    DE: Lädt zusätzliche Paketarten aus custom_packs.json neben dem Programm.
+    """
+    if not CUSTOM_PACKS_PATH.exists():
+        return {}
+    try:
+        with CUSTOM_PACKS_PATH.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        logger.exception("Could not read %s", CUSTOM_PACKS_PATH)
+        return {}
+    packs: Dict[str, List[PackOption]] = {}
+    raw_packs = data.get("packs", data) if isinstance(data, dict) else {}
+    if not isinstance(raw_packs, dict):
+        return {}
+    for pack_name, options in raw_packs.items():
+        name = str(pack_name).strip()
+        if not name or not isinstance(options, list):
+            continue
+        parsed: List[PackOption] = []
+        for entry in options:
+            if not isinstance(entry, dict):
+                continue
+            item_type = str(entry.get("item_type") or "").strip()
+            try:
+                item_count = int(entry.get("item_count") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not item_type or item_count <= 0:
+                continue
+            description = str(entry.get("description") or "").strip() or _pack_option_description(item_type, item_count)
+            parsed.append(PackOption(name, description, item_type, item_count))
+        if parsed:
+            packs[name] = parsed
+    return packs
+
+
+def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
+    """EN: Persist custom pack types as JSON.
+
+    DE: Speichert selbst angelegte Paketarten als JSON.
+    """
+    payload = {
+        "packs": {
+            name: [
+                {"description": opt.description, "item_type": opt.item_type, "item_count": opt.item_count}
+                for opt in options
+            ]
+            for name, options in packs.items()
+        }
+    }
+    try:
+        with CUSTOM_PACKS_PATH.open("w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False)
+    except OSError:
+        logger.exception("Could not write %s", CUSTOM_PACKS_PATH)
+        raise
+
+
+def _merge_pack_type_options(
+    base: Dict[str, List[PackOption]], extra: Dict[str, List[PackOption]]
+) -> Dict[str, List[PackOption]]:
+    """EN: Copy built-in packs and overlay custom ones (same name replaces the built-in pack).
+
+    DE: Kopiert die eingebauten Pakete und legt eigene darüber (gleicher Name ersetzt).
+    """
+    merged = {name: list(options) for name, options in base.items()}
+    for name, options in extra.items():
+        merged[name] = list(options)
+    return merged
+
+
+def _parse_named_count(raw: str) -> Tuple[str, int]:
+    """EN: Parse 'Name=12' or 'Name:12' into (name, count).
+
+    DE: Liest 'Name=12' oder 'Name:12' als (Name, Anzahl).
+    """
+    text = str(raw).strip()
+    if "=" in text:
+        name, count_text = text.split("=", 1)
+    elif ":" in text:
+        name, count_text = text.split(":", 1)
+    else:
+        raise ValueError(f"Erwarte Name=Anzahl, erhalten: {raw}")
+    name = name.strip()
+    if not name:
+        raise ValueError(f"Leerer Name in: {raw}")
+    try:
+        count = int(count_text.strip())
+    except ValueError as exc:
+        raise ValueError(f"Ungültige Anzahl in: {raw}") from exc
+    if count < 0:
+        raise ValueError(f"Anzahl darf nicht negativ sein: {raw}")
+    return name, count
+
+
+def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
+    """EN: Parse 'Pack name|item:count|item:count' into a pack type and its rewards.
+
+    DE: Liest 'Paketname|item:anzahl|item:anzahl' als Paketart mit Belohnungen.
+    """
+    parts = [part.strip() for part in str(raw).split("|") if part.strip()]
+    if len(parts) < 2:
+        raise ValueError(
+            "Erwarte 'Paketname|item:anzahl|...' z.B. "
+            "'Kampfkraft Paket 3|training_potion:25|cave_key:20'"
+        )
+    pack_name = parts[0]
+    options: List[PackOption] = []
+    for part in parts[1:]:
+        item_token, count = _parse_named_count(part)
+        item_type = _resolve_item_type(item_token) or item_token
+        options.append(PackOption(pack_name, _pack_option_description(item_type, count), item_type, count))
+    return pack_name, options
+
+
+def _upsert_custom_pack(pack_name: str, options: List[PackOption]) -> None:
+    """EN: Add or replace one custom pack and write custom_packs.json.
+
+    DE: Fügt ein eigenes Paket hinzu oder ersetzt es und schreibt custom_packs.json.
+    """
+    if not pack_name.strip():
+        raise ValueError("Paketname fehlt.")
+    if not options:
+        raise ValueError("Paket braucht mindestens eine Belohnung.")
+    custom = _load_custom_pack_definitions()
+    custom[pack_name.strip()] = [
+        PackOption(pack_name.strip(), opt.description, opt.item_type, opt.item_count) for opt in options
+    ]
+    _save_custom_pack_definitions(custom)
+    logger.info("Saved custom pack '%s' with %d rewards to %s", pack_name.strip(), len(options), CUSTOM_PACKS_PATH)
+
+
+def _print_known_items() -> None:
+    """EN: Print item ids that packs can award.
+
+    DE: Zeigt Item-IDs, die Pakete ausgeben können.
+    """
+    logger.info("Bekannte Items (ID = Anzeigename):")
+    for item_type, display in ITEM_DISPLAY_NAMES.items():
+        logger.info("  %-36s  %s", item_type, display)
+
+
+def _print_known_packs(pack_type_options: Dict[str, List[PackOption]]) -> None:
+    """EN: Print every loaded pack type and its rewards.
+
+    DE: Listet alle geladenen Paketarten und ihre Belohnungen.
+    """
+    if not pack_type_options:
+        logger.info("Keine Pakete geladen.")
+        return
+    logger.info("Paketarten:")
+    for pack_name, options in pack_type_options.items():
+        logger.info("  %s", pack_name)
+        for opt in options:
+            logger.info("    - %s (%s x%d)", opt.description, opt.item_type, opt.item_count)
+
+
+def _run_add_pack_wizard() -> None:
+    """EN: Interactive console flow to define a new pack type.
+
+    DE: Interaktive Konsole, um eine neue Paketart anzulegen.
+    """
+    _print_known_items()
+    print()
+    pack_name = input("Paketname: ").strip()
+    if not pack_name:
+        raise ValueError("Kein Paketname angegeben.")
+    print("Belohnungen: 'Item Anzahl' (ID oder deutscher Name), z.B. Trainingstrank 25")
+    print("Leere Zeile beendet die Eingabe.")
+    options: List[PackOption] = []
+    while True:
+        line = input("> ").strip()
+        if not line:
+            break
+        parts = line.split()
+        if len(parts) < 2:
+            print("Bitte 'Item Anzahl' eingeben.")
+            continue
+        count_token = parts[-1]
+        item_token = " ".join(parts[:-1])
+        try:
+            count = int(count_token)
+        except ValueError:
+            print("Anzahl muss eine ganze Zahl sein.")
+            continue
+        if count <= 0:
+            print("Anzahl muss größer 0 sein.")
+            continue
+        item_type = _resolve_item_type(item_token) or item_token
+        options.append(PackOption(pack_name, _pack_option_description(item_type, count), item_type, count))
+        print(f"  + {_pack_option_description(item_type, count)}")
+    _upsert_custom_pack(pack_name, options)
 
 
 # -----------------------------------------------------------------------------
@@ -2438,6 +2667,100 @@ def _make_scrollable_area(parent: tk.Widget) -> tk.Frame:
     return inner
 
 
+def _prompt_custom_pack_dialog(parent: tk.Widget) -> Optional[Tuple[str, List[PackOption]]]:
+    """EN: Dialog to name a pack and enter reward counts per known item.
+
+    DE: Dialog für Paketnamen und Belohnungsmengen je bekanntem Item.
+    """
+    dialog = tk.Toplevel(parent)
+    dialog.title("Paket anlegen")
+    dialog.configure(bg=UI_BG)
+    dialog.transient(parent)
+    dialog.grab_set()
+    dialog.geometry("560x640")
+
+    result: Dict[str, Optional[Tuple[str, List[PackOption]]]] = {"value": None}
+
+    tk.Label(
+        dialog,
+        text="Neues Paket",
+        bg=UI_BG,
+        fg=UI_TEXT,
+        font=UI_FONT_SECTION,
+        anchor="w",
+    ).pack(fill=tk.X, padx=16, pady=(14, 4))
+    tk.Label(
+        dialog,
+        text="Name und Mengen der Belohnungen. 0 oder leer = nicht im Paket.",
+        bg=UI_BG,
+        fg=UI_MUTED,
+        font=UI_FONT_SMALL,
+        anchor="w",
+    ).pack(fill=tk.X, padx=16, pady=(0, 10))
+
+    name_row = tk.Frame(dialog, bg=UI_BG)
+    name_row.pack(fill=tk.X, padx=16, pady=(0, 10))
+    tk.Label(name_row, text="Paketname", bg=UI_BG, fg=UI_MUTED, font=UI_FONT_LABEL, width=14, anchor="w").pack(side=tk.LEFT)
+    name_var = tk.StringVar()
+    _make_entry(name_row, name_var, 36).pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+    item_vars: Dict[str, tk.StringVar] = {}
+    list_host = tk.Frame(dialog, bg=UI_PANEL)
+    list_host.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
+    inner = _make_scrollable_area(list_host)
+    for row, item_type in enumerate(ITEM_DISPLAY_NAMES):
+        tk.Label(
+            inner,
+            text=_item_display_name(item_type),
+            bg=UI_PANEL,
+            fg=UI_MUTED,
+            font=UI_FONT_LABEL,
+            anchor="w",
+            width=36,
+        ).grid(row=row, column=0, sticky="w", padx=(2, 10), pady=3)
+        var = tk.StringVar(value="")
+        item_vars[item_type] = var
+        _make_entry(inner, var, 8).grid(row=row, column=1, sticky="w", pady=3)
+
+    def _cancel() -> None:
+        dialog.destroy()
+
+    def _save() -> None:
+        pack_name = name_var.get().strip()
+        if not pack_name:
+            _show_error("Bitte einen Paketnamen eingeben.")
+            return
+        options: List[PackOption] = []
+        for item_type, var in item_vars.items():
+            raw = var.get().strip()
+            if not raw:
+                continue
+            try:
+                count = int(raw)
+            except ValueError:
+                _show_error(f"Ungültige Anzahl für {_item_display_name(item_type)}.")
+                return
+            if count < 0:
+                _show_error(f"Anzahl für {_item_display_name(item_type)} darf nicht negativ sein.")
+                return
+            if count == 0:
+                continue
+            options.append(PackOption(pack_name, _pack_option_description(item_type, count), item_type, count))
+        if not options:
+            _show_error("Mindestens eine Belohnung größer 0 eintragen.")
+            return
+        result["value"] = (pack_name, options)
+        dialog.destroy()
+
+    buttons = tk.Frame(dialog, bg=UI_BG)
+    buttons.pack(fill=tk.X, padx=16, pady=(0, 14))
+    _make_button(buttons, "Abbrechen", _cancel).pack(side=tk.RIGHT)
+    _make_button(buttons, "Speichern", _save, primary=True).pack(side=tk.RIGHT, padx=(0, 8))
+
+    dialog.wait_window()
+    return result["value"]
+
+
 def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[str, List[PackOption]]) -> str:
     """EN: Build and run the whole window. Returns "reload" if the region changed.
 
@@ -2865,7 +3188,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     packs_body = _make_card(
         packs_page,
         "Pakete der Region",
-        "Alle Paketarten dieser Region. Leeres Feld zählt als 0. Inhalte unterscheiden sich je Region.",
+        "Paketarten der Region plus selbst angelegte Pakete (custom_packs.json). Leeres Feld = 0.",
     )
     pack_types = sorted(set(list(initial_pack_inventory.keys()) + list(pack_type_options.keys())))
     if not pack_types:
@@ -2885,6 +3208,28 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         var = tk.StringVar(value=str(prof_data.get("pack_inventory", {}).get(pack_type, 0)))
         pack_vars[pack_type] = var
         _make_entry(packs_body, var, 8).grid(row=pack_row, column=1, sticky="w", pady=5)
+
+    def _add_custom_pack_from_gui() -> None:
+        """EN: Save a user-defined pack type and reload so it appears in the list.
+
+        DE: Speichert eine selbst definierte Paketart und lädt neu, damit sie in der Liste steht.
+        """
+        created = _prompt_custom_pack_dialog(root)
+        if not created:
+            return
+        pack_name, options = created
+        try:
+            _upsert_custom_pack(pack_name, options)
+        except (OSError, ValueError) as exc:
+            _show_error(str(exc))
+            return
+        _persist_gui_settings()
+        close_action["mode"] = "reload"
+        root.destroy()
+
+    _make_button(packs_body, "Paket anlegen", _add_custom_pack_from_gui).grid(
+        row=max(len(pack_types), 1), column=0, columnspan=2, sticky="w", pady=(10, 0)
+    )
     packs_body.grid_columnconfigure(1, weight=1)
 
     item_types_for_gui = _get_relevant_item_types()
@@ -3196,6 +3541,47 @@ def parse_args() -> argparse.Namespace:
         help="Number of Kampfkraft Paket 2 available",
     )
     parser.add_argument(
+        "--pack",
+        action="append",
+        default=[],
+        metavar="NAME=COUNT",
+        help="Pack inventory entry, repeatable (e.g. --pack \"Kampfkraft Paket=10\")",
+    )
+    parser.add_argument(
+        "--item",
+        action="append",
+        default=[],
+        metavar="ITEM=COUNT",
+        help="Loose item inventory entry, repeatable (id or German name)",
+    )
+    parser.add_argument(
+        "--add-pack",
+        action="store_true",
+        help="Interactive console wizard to define a new pack type (saved to custom_packs.json)",
+    )
+    parser.add_argument(
+        "--define-pack",
+        action="append",
+        default=[],
+        metavar="SPEC",
+        help="Define a pack non-interactively: 'Name|item:count|item:count'",
+    )
+    parser.add_argument(
+        "--list-packs",
+        action="store_true",
+        help="Print known pack types and rewards, then exit",
+    )
+    parser.add_argument(
+        "--list-items",
+        action="store_true",
+        help="Print known item ids, then exit",
+    )
+    parser.add_argument(
+        "--no-gui",
+        action="store_true",
+        help="Do not open the GUI; print the optimization result to the console",
+    )
+    parser.add_argument(
         "--gui",
         action="store_true",
         help="Open an interactive GUI for entering current levels and pack counts",
@@ -3238,13 +3624,12 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     """EN: Entry point: set up logging, load the data, then start the GUI or the CLI run.
 
-    Without --kraft1/--kraft2 the GUI opens; with them the result is printed to the console.
+    Without --kraft1/--kraft2/--pack/--item/--no-gui the GUI opens.
 
     DE: Einstiegspunkt: Logging einrichten, Daten laden, dann Oberfläche oder
     Kommandozeilenlauf starten.
 
-    Ohne --kraft1/--kraft2 öffnet sich die Oberfläche; mit ihnen wird das Ergebnis auf der
-    Konsole ausgegeben.
+    Ohne --kraft1/--kraft2/--pack/--item/--no-gui öffnet sich die Oberfläche.
     """
     global power_systems, raw_power_systems, current_levels, teamarbeit_roster
     args = parse_args()
@@ -3268,10 +3653,10 @@ def main() -> None:
         loaded_systems: List[PowerSystem] = []
         if args.use_mysql:
             loaded_systems = _build_power_systems_from_mysql(mysql_config)
-            return loaded_systems, loaded_packs
+            return loaded_systems, _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
         if args.use_csv:
             loaded_systems = _build_power_systems()
-            return loaded_systems, loaded_packs
+            return loaded_systems, _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
         if args.db:
             db_path = Path(args.db)
         else:
@@ -3282,10 +3667,11 @@ def main() -> None:
                 region_id,
                 _region_display_name(region_id),
             )
-            return [], {}
+            return [], _merge_pack_type_options({}, _load_custom_pack_definitions())
         loaded_systems, region_packs = _load_from_sqlite(db_path)
         if region_packs:
             loaded_packs = region_packs
+        loaded_packs = _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
         return loaded_systems, loaded_packs
 
     settings_data = _load_user_settings()
@@ -3326,12 +3712,50 @@ def main() -> None:
 
     pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
 
+    if args.list_items:
+        _print_known_items()
+        return
+
+    if args.add_pack or args.define_pack:
+        try:
+            for spec in args.define_pack:
+                name, options = _parse_define_pack_spec(spec)
+                _upsert_custom_pack(name, options)
+            if args.add_pack:
+                _run_add_pack_wizard()
+        except (ValueError, OSError, EOFError) as exc:
+            logger.error("%s", exc)
+            return
+        pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
+
+    if args.list_packs:
+        _print_known_packs(pack_type_options)
+        return
+
     if args.kraft1 is not None:
         pack_inventory["Kampfkraft Paket"] = args.kraft1
     if args.kraft2 is not None:
         pack_inventory["Kampfkraft Paket 2"] = args.kraft2
+    for raw_pack in args.pack:
+        try:
+            name, count = _parse_named_count(raw_pack)
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return
+        pack_inventory[name] = count
+        if name not in pack_type_options:
+            logger.warning("Pack '%s' is not a known pack type (use --add-pack / --define-pack).", name)
+    for raw_item in args.item:
+        try:
+            name, count = _parse_named_count(raw_item)
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return
+        item_type = _resolve_item_type(name) or name
+        item_inventory[item_type] = count
 
-    use_gui = args.gui or (args.kraft1 is None and args.kraft2 is None)
+    cli_inventory = bool(args.pack or args.item or args.kraft1 is not None or args.kraft2 is not None)
+    use_gui = args.gui or (not args.no_gui and not cli_inventory)
     if use_gui:
         while True:
             settings_data = _load_user_settings()

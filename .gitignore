@@ -3,6 +3,7 @@ logs/
 
 # Persönliche Profile (Level, Paketbestände) - wird beim ersten Start neu erzeugt
 user_settings.json
+custom_packs.json
 
 # Sicherungskopien von Datenmigrationen
 *.sql.bak

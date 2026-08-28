@@ -19,6 +19,16 @@ Unter **Pakete & Inventar**:
 
 Der Optimizer verbraucht zuerst das Item-Inventar, den Rest decken Pakete. Das Ergebnis listet beides getrennt.
 
+Eigene Paketarten (Name + Belohnungen) speichert `custom_packs.json` neben dem Programm. In der GUI: **Pakete & Inventar** → *Paket anlegen*. Per Konsole:
+
+```bat
+python power_pack_optimizer.py --list-items
+python power_pack_optimizer.py --add-pack
+python power_pack_optimizer.py --define-pack "Kampfkraft Paket 3|training_potion:25|cave_key:20"
+python power_pack_optimizer.py --list-packs
+python power_pack_optimizer.py --no-gui --pack "Kampfkraft Paket=400" --pack "Kampfkraft Paket 3=10"
+```
+
 ## Für Spieler (ohne Python)
 
 1. Den Ordner `dist\TempoCalculator\` als ZIP weitergeben (nicht nur die `.exe`).
@@ -78,5 +88,6 @@ Ergebnis: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (Runtime u
 | `generate_tempo_sql.py` | SQL-Dump aus CSVs erzeugen |
 | `fix_geheimrollen_costs.py` | Einmalige Korrektur der Geheimrollen-Kosten |
 | `user_settings.json` | Persönliche Profile (nicht im Git) |
+| `custom_packs.json` | Selbst angelegte Paketarten (nicht im Git) |
 
 Lizenz: MIT, siehe `LICENSE`.
