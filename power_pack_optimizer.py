@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 import csv
 import faulthandler
 import json
 import logging
 import math
+import os
 import platform
 import sqlite3
 import sys
@@ -14,7 +16,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, IO, List, Optional, Sequence, Tuple
 
 
 def _writable_dir() -> Path:
@@ -87,6 +89,7 @@ ITEM_NAME_ALIASES: Dict[str, str] = {
 }
 
 logger = logging.getLogger("tempo_optimizer")
+_FAULTHANDLER_STREAM: Optional[IO[str]] = None
 
 try:
     import mysql.connector as mysql_connector
@@ -150,28 +153,31 @@ def _setup_logging(verbose: bool = False) -> Optional[Path]:
         )
         logger.addHandler(file_handler)
         # Low-level crashes bypass Python exception handling, so let faulthandler append
-        # the C-level stack to the same log file.
-        faulthandler.enable(file=open(log_path, "a", encoding="utf-8"))
+        # the C-level stack to the same log file. Keep the handle so it is closed at exit.
+        global _FAULTHANDLER_STREAM
+        if _FAULTHANDLER_STREAM is not None:
+            try:
+                faulthandler.disable()
+                _FAULTHANDLER_STREAM.close()
+            except Exception:
+                pass
+            _FAULTHANDLER_STREAM = None
+        _FAULTHANDLER_STREAM = open(log_path, "a", encoding="utf-8")
+        faulthandler.enable(file=_FAULTHANDLER_STREAM)
+        atexit.register(_close_faulthandler_stream)
         _prune_old_logs()
     except OSError as exc:
         logger.warning("Could not create log file: %s", exc)
 
     def _log_uncaught(exc_type, exc_value, exc_traceback) -> None:
-        """EN: Log an exception that nobody handled, then fall back to the default hook.
-
-        DE: Protokolliert einen unbehandelten Fehler und ruft danach den Standard-Hook auf.
-        """
+        """EN: Log an exception that nobody handled, then fall back to the default hook."""
         logger.critical("Uncaught exception", exc_info=(exc_type, exc_value, exc_traceback))
         sys.__excepthook__(exc_type, exc_value, exc_traceback)
 
     sys.excepthook = _log_uncaught
 
     def _log_thread_exception(args) -> None:
-        """EN: Log an exception that killed a background thread (e.g. the optimizer worker).
-
-        DE: Protokolliert einen Fehler, der einen Hintergrund-Thread beendet hat
-        (zum Beispiel den Optimierer-Worker).
-        """
+        """EN: Log an exception that killed a background thread (e.g. the optimizer worker)."""
         logger.critical(
             "Uncaught exception in thread %s",
             getattr(args.thread, "name", "?"),
@@ -183,6 +189,22 @@ def _setup_logging(verbose: bool = False) -> Optional[Path]:
     logger.info("Log file: %s", log_path if log_path else "(none)")
     logger.debug("Python %s on %s", sys.version.split()[0], platform.platform())
     return log_path
+
+
+def _close_faulthandler_stream() -> None:
+    """EN: Close the faulthandler log stream opened by _setup_logging."""
+    global _FAULTHANDLER_STREAM
+    if _FAULTHANDLER_STREAM is None:
+        return
+    try:
+        faulthandler.disable()
+    except Exception:
+        pass
+    try:
+        _FAULTHANDLER_STREAM.close()
+    except Exception:
+        pass
+    _FAULTHANDLER_STREAM = None
 
 
 @dataclass(frozen=True)
@@ -537,11 +559,20 @@ def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
     return packs
 
 
-def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
-    """EN: Persist custom pack types as JSON.
+def _atomic_write_json(path: Path, payload: Dict) -> None:
+    """EN: Write JSON via a temp file + os.replace so a crash cannot leave a half-written file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with tmp_path.open("w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp_path, path)
 
-    DE: Speichert selbst angelegte Paketarten als JSON.
-    """
+
+def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
+    """EN: Persist custom pack types as JSON."""
     payload = {
         "packs": {
             name: [
@@ -552,8 +583,7 @@ def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
         }
     }
     try:
-        with CUSTOM_PACKS_PATH.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, ensure_ascii=False)
+        _atomic_write_json(CUSTOM_PACKS_PATH, payload)
     except OSError:
         logger.exception("Could not write %s", CUSTOM_PACKS_PATH)
         raise
@@ -1416,8 +1446,14 @@ def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str,
         )
         pack_type_options: Dict[str, List[PackOption]] = {}
         for row in cur.fetchall():
+            raw_count = float(row["item_count"])
+            if not math.isclose(raw_count, round(raw_count), abs_tol=1e-9):
+                raise RuntimeError(
+                    f"Non-integral pack_option count for {row['pack_type']!r} "
+                    f"({row['description']!r}): {raw_count}"
+                )
             pack_type_options.setdefault(row["pack_type"], []).append(
-                PackOption(row["pack_type"], row["description"], row["item_type"], int(row["item_count"]))
+                PackOption(row["pack_type"], row["description"], row["item_type"], int(round(raw_count)))
             )
 
         return power_systems_result, pack_type_options
@@ -2506,20 +2542,28 @@ def _load_user_settings() -> Dict:
             profile.setdefault("region", DEFAULT_REGION_ID)
         return data
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        logger.exception("Could not read %s - falling back to an empty default profile", USER_SETTINGS_PATH)
+        bak_path = USER_SETTINGS_PATH.with_suffix(USER_SETTINGS_PATH.suffix + ".bak")
+        try:
+            if USER_SETTINGS_PATH.exists():
+                os.replace(USER_SETTINGS_PATH, bak_path)
+                logger.error(
+                    "Could not read %s - kept a backup at %s and starting with an empty default profile",
+                    USER_SETTINGS_PATH,
+                    bak_path,
+                )
+            else:
+                logger.exception("Could not read %s - falling back to an empty default profile", USER_SETTINGS_PATH)
+        except OSError:
+            logger.exception("Could not read %s - falling back to an empty default profile", USER_SETTINGS_PATH)
         return {
             "active_profile": "Default",
             "profiles": {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}},
         }
 
 def _save_user_settings(settings_data: Dict) -> None:
-    """EN: Write all profiles back to user_settings.json.
-
-    DE: Schreibt alle Profile zurück in user_settings.json.
-    """
+    """EN: Write all profiles back to user_settings.json atomically."""
     try:
-        with USER_SETTINGS_PATH.open("w", encoding="utf-8") as handle:
-            json.dump(settings_data, handle, indent=2, ensure_ascii=False)
+        _atomic_write_json(USER_SETTINGS_PATH, settings_data)
     except OSError:
         logger.exception("Could not write %s", USER_SETTINGS_PATH)
 
