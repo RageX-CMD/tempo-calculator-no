@@ -1,4 +1,6 @@
-"""EN: One-off migration: fix the Geheimrollen cost rows inside dbtempo.sql.
+"""ARCHIVED: logic folded into generate_tempo_sql.py. Kept for history.
+
+EN: One-off migration: fix the Geheimrollen cost rows inside dbtempo.sql.
 
 Two problems are corrected:
 
@@ -37,7 +39,7 @@ import shutil
 from pathlib import Path
 from typing import Dict, Tuple
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 SQL_PATH = ROOT / "dbtempo.sql"
 CSV_PATH = ROOT / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv"
 

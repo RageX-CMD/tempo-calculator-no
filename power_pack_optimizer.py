@@ -814,7 +814,9 @@ def _load_amulette(path: Path) -> PowerSystem:
             continue
         cost = _parse_int(row.get("COST"))
         speed_gain = _parse_float(row.get("Tempo +"))
-        levels.append(LevelRequirement(level=target_level, cost_options=[{"amulet_stone": cost}], speed_gain=speed_gain))
+        if speed_gain <= 0 or cost <= 0:
+            continue
+        levels.append(LevelRequirement(level=target_level, cost_options=[{"amulet_stone": float(cost)}], speed_gain=speed_gain))
     return PowerSystem(name="amulette", display_name="Amulets", levels=levels)
 
 
@@ -839,11 +841,17 @@ def _load_teamarbeit_costs(path: Path) -> PowerSystem:
         cost_per_node = _parse_int(row.get("Cost Per Node"))
         if cost_per_node > 0:
             TEAMARBEIT_COST_PER_NODE[target_level] = cost_per_node
+        # Match dbtempo.sql: full potion cost for the level and the CSV tempo rise.
+        # The roster optimizer still uses TEAMARBEIT_COST_PER_NODE + TEAMARBEIT_LEVEL_CONFIG.
+        pots_req = _parse_float(row.get("Pots Req."))
+        speed_gain = _parse_float(row.get("Tempo Anstieg"))
+        if pots_req <= 0 or speed_gain <= 0:
+            continue
         levels.append(
             LevelRequirement(
                 level=target_level,
-                cost_options=[{"training_potion": float(cost_per_node)}],
-                speed_gain=0.0,
+                cost_options=[{"training_potion": float(pots_req)}],
+                speed_gain=speed_gain,
             )
         )
     return PowerSystem(name="teamarbeit", display_name="Teamwork", levels=levels)
@@ -1027,6 +1035,84 @@ def _load_myoboku_system(path: Path, system_name: str, display_name: str, item_t
     return PowerSystem(name=system_name, display_name=display_name, levels=levels)
 
 
+SECRET_SCROLL_UNITS: Dict[str, int] = {
+    "geheimrolle_kampffahig": 6,
+    "geheimrolle_wunderhande": 5,
+}
+DEFAULT_SECRET_SCROLL_UNITS = 7
+REDUCED_SECRET_SCROLL_GAINS: Dict[int, float] = {
+    2: 16.0,
+    3: 18.0,
+    4: 20.0,
+    5: 22.0,
+    6: 26.0,
+    7: 28.0,
+    8: 32.0,
+    9: 34.0,
+    10: 38.0,
+    11: 40.0,
+    12: 42.0,
+    13: 46.0,
+    14: 50.0,
+    15: 52.0,
+    16: 57.0,
+    17: 60.0,
+    18: 62.0,
+    19: 65.0,
+}
+REDUCED_SECRET_SCROLL_SYSTEMS = frozenset(
+    {
+        "geheimrolle_hart_im_nehmen",
+        "geheimrolle_nin_jutsu_beherrschen",
+        "geheimrolle_kampffahig",
+        "geheimrolle_wunderhande",
+        "geheimrolle_starker_korper",
+    }
+)
+SECRET_SCROLL_SYSTEMS: Tuple[Tuple[str, str], ...] = (
+    ("geheimrolle_detonation", "Geheimrolle: Detonation"),
+    ("geheimrolle_zerstorungsmacht", "Geheimrolle: Zerstörungsmacht"),
+    ("geheimrolle_todlicher_angriff", "Geheimrolle: Tödlicher Angriff"),
+    ("geheimrolle_kettenangriff", "Geheimrolle: Kettenangriff"),
+    ("geheimrolle_todesschlag", "Geheimrolle: Todesschlag"),
+    ("geheimrolle_kraft_der_raserei", "Geheimrolle: Kraft der Raserei"),
+    ("geheimrolle_niederschmettern", "Geheimrolle: Niederschmettern"),
+    ("geheimrolle_hart_im_nehmen", "Geheimrolle: Hart im Nehmen"),
+    ("geheimrolle_ninja_kunst_durchdringen", "Geheimrolle: Ninja-Kunst-Durchdringen"),
+    ("geheimrolle_raumreiender_blitz", "Geheimrolle: Raumreißender Blitz"),
+    ("geheimrolle_heilungs_jutsu", "Geheimrolle: Heilungs-Jutsu"),
+    ("geheimrolle_schutz_der_verteidigung", "Geheimrolle: Schutz der Verteidigung"),
+    ("geheimrolle_zerbrecher", "Geheimrolle: Zerbrecher"),
+    ("geheimrolle_stich", "Geheimrolle: Stich"),
+    ("geheimrolle_jutsu_der_konfusion", "Geheimrolle: Jutsu der Konfusion"),
+    ("geheimrolle_fatales_geheim_jutsu", "Geheimrolle: Fatales Geheim-Jutsu"),
+    ("geheimrolle_immer_besser", "Geheimrolle: Immer besser"),
+    ("geheimrolle_wiederbelebung", "Geheimrolle: Wiederbelebung"),
+    ("geheimrolle_nin_jutsu_beherrschen", "Geheimrolle: Nin-Jutsu beherrschen"),
+    ("geheimrolle_opak_kontrolle", "Geheimrolle: Opak-Kontrolle"),
+    ("geheimrolle_tai_jutsu_razzien", "Geheimrolle: Tai-Jutsu-Razzien"),
+    ("geheimrolle_um_jeden_preis_verteidigen", "Geheimrolle: Um jeden Preis verteidigen"),
+    ("geheimrolle_verletzungsschutz", "Geheimrolle: Verletzungsschutz"),
+    ("geheimrolle_schadensminderungszauber", "Geheimrolle: Schadensminderungszauber"),
+    ("geheimrolle_kettenschloss_jutsu", "Geheimrolle: Kettenschloss-Jutsu"),
+    ("geheimrolle_schattenflug_kombi", "Geheimrolle: Schattenflug-Kombi"),
+    ("geheimrolle_steinhaut", "Geheimrolle: Steinhaut"),
+    ("geheimrolle_nin_jutsu_ausbruch", "Geheimrolle: Nin-Jutsu-Ausbruch"),
+    ("geheimrolle_brutaler_angriff", "Geheimrolle: Brutaler Angriff"),
+    ("geheimrolle_schutz_der_ninjas", "Geheimrolle: Schutz der Ninjas"),
+    ("geheimrolle_glanzende_lebenskraft", "Geheimrolle: Glänzende Lebenskraft"),
+    ("geheimrolle_voller_tatkraft", "Geheimrolle: Voller Tatkraft"),
+    ("geheimrolle_jutsu_der_manipulation", "Geheimrolle: Jutsu der Manipulation"),
+    ("geheimrolle_unverletzlich", "Geheimrolle: Unverletzlich"),
+    ("geheimrolle_sternenfeuer", "Geheimrolle: Sternenfeuer"),
+    ("geheimrolle_standhafte_verteidigung", "Geheimrolle: Standhafte Verteidigung"),
+    ("geheimrolle_nin_jutsu_schild", "Geheimrolle: Nin-Jutsu-Schild"),
+    ("geheimrolle_kampffahig", "Geheimrolle: Kampffähig"),
+    ("geheimrolle_wunderhande", "Geheimrolle: Wunderhände"),
+    ("geheimrolle_starker_korper", "Geheimrolle: Starker Körper"),
+)
+
+
 def _load_geheimrollen(path: Path) -> PowerSystem:
     """EN: Load the Geheimrollen level curve.
 
@@ -1034,13 +1120,6 @@ def _load_geheimrollen(path: Path) -> PowerSystem:
     to *leave* it for the next one - the last row therefore has cost 0. So reaching
     level N costs what row N-1 lists. Fragments and bottles are both required together,
     not alternatives.
-
-    DE: Lädt die Levelkurve der Geheimrollen.
-
-    Eine CSV-Zeile nennt das Tempo, das man beim *Erreichen* dieses Levels bekommt, aber
-    die Kosten, um es zu *verlassen* - deshalb steht in der letzten Zeile Kosten 0. Der
-    Aufstieg auf Level N kostet also, was Zeile N-1 ausweist. Fragmente und Flaschen sind
-    beide gleichzeitig nötig, keine Alternativen.
     """
     rows = _read_csv(path)
     levels = []
@@ -1063,6 +1142,32 @@ def _load_geheimrollen(path: Path) -> PowerSystem:
         if cost_b > 0:
             previous_costs["bottle_of_truth"] = cost_b
     return PowerSystem(name="geheimrollen", display_name="Secret Scrolls", levels=levels)
+
+
+def _expand_geheimrolle_systems(template: PowerSystem) -> List[PowerSystem]:
+    """EN: Copy the shared scroll curve onto every individual secret scroll.
+
+    Fragment costs are scaled by scroll units (default 7). A few scrolls also use a
+    reduced tempo curve from historical EU data.
+    """
+    if not template.levels:
+        return []
+    expanded: List[PowerSystem] = []
+    for name, display_name in SECRET_SCROLL_SYSTEMS:
+        units = SECRET_SCROLL_UNITS.get(name, DEFAULT_SECRET_SCROLL_UNITS)
+        levels: List[LevelRequirement] = []
+        for req in template.levels:
+            gain = REDUCED_SECRET_SCROLL_GAINS.get(req.level, req.speed_gain) if name in REDUCED_SECRET_SCROLL_SYSTEMS else req.speed_gain
+            cost_options: List[Dict[str, float]] = []
+            for option in req.cost_options:
+                scaled = dict(option)
+                if "secret_scroll_fragment" in scaled:
+                    base = float(scaled["secret_scroll_fragment"])
+                    scaled["secret_scroll_fragment"] = base / DEFAULT_SECRET_SCROLL_UNITS * units
+                cost_options.append(scaled)
+            levels.append(LevelRequirement(level=req.level, cost_options=cost_options, speed_gain=gain))
+        expanded.append(PowerSystem(name=name, display_name=display_name, levels=levels))
+    return expanded
 
 
 # Red spirit tracks share the same level curve as the legacy aggregate `geister` system.
@@ -1521,8 +1626,11 @@ def _build_power_systems() -> List[PowerSystem]:
             [_load_schriftsteine(root / "Tempo Systems" / "Script Stones" / "script_stones.csv")]
         )
     )
-    systems.append(_load_geheimrollen(root / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv"))
+    geheim_template = _load_geheimrollen(root / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv")
+    systems.append(geheim_template)
+    systems.extend(_expand_geheimrolle_systems(geheim_template))
     geister_template = _load_geister(root / "Tempo Systems" / "Spirits" / "spirits.csv")
+    systems.append(geister_template)
     systems.extend(_expand_geist_systems(geister_template))
     systems.append(_load_teamarbeit(root / "Tempo Systems" / "Teamwork" / "teamwork.csv"))
     systems.extend(_load_veredelung_systems(root / "Tempo Systems" / "Refine" / "refine.csv"))

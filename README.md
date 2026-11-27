@@ -85,8 +85,8 @@ Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and
 | `regions.json` | Region registry |
 | `dbtempo.sql` | Tempo and pack data (Europe) |
 | `Tempo Systems/` | CSV sources |
-| `generate_tempo_sql.py` | Build SQL dump from CSVs |
-| `fix_geheimrollen_costs.py` | One-off Secret Scroll cost fix |
+| `generate_tempo_sql.py` | Rebuild `dbtempo.sql` from CSVs (`--out`) |
+| `archive/fix_geheimrollen_costs.py` | Archived one-off Secret Scroll cost fix |
 | `user_settings.json` | Personal profiles (not in Git) |
 | `custom_packs.json` | User-defined pack types (not in Git) |
 

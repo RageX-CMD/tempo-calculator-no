@@ -40,9 +40,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["PLR2004", "S101"]
-# Data tooling rewritten in Phase 1; ignore style noise until then.
+# Historical / generated tooling; style tightened gradually in later phases.
 "generate_tempo_sql.py" = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
-"fix_geheimrollen_costs.py" = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
+"archive/*" = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
 # Monolith cleaned in Phases 1–2; keep CI green without a mass rewrite here.
 "power_pack_optimizer.py" = [
     "E", "F", "W", "B", "UP", "SIM", "RUF", "PL",
