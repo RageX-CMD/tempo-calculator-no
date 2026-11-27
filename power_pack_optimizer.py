@@ -3624,18 +3624,16 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
                     progress_callback=update_progress,
                     item_inventory=gui_item_inventory,
                 )
-            except BaseException as exc:
+            except Exception as exc:
                 logger.exception("Optimization failed")
+                err_msg = str(exc)
 
-                def show_error() -> None:
-                    """EN: Report the failure in the window and re-enable the button.
-
-                    DE: Meldet den Fehler im Fenster und gibt den Button wieder frei.
-                    """
+                def show_error(message: str = err_msg) -> None:
+                    """EN: Report the failure in the window and re-enable the button."""
                     output_box.delete("1.0", tk.END)
-                    output_box.insert(tk.END, f"Unexpected error during optimization:\n{exc}\n")
+                    output_box.insert(tk.END, f"Unexpected error during optimization:\n{message}\n")
                     if messagebox is not None:
-                        messagebox.showerror("Optimization error", str(exc))
+                        messagebox.showerror("Optimization error", message)
                     _set_status("Error", "#e05561")
                     optimize_button.config(state=tk.NORMAL)
                     progress_bar.pack_forget()
@@ -3964,7 +3962,7 @@ def main() -> None:
         optimal_allocation, optimal_gain, optimal_summaries, inventory_used = optimize_pack_allocation(
             pack_inventory, pack_type_options, item_inventory=item_inventory
         )
-    except BaseException:
+    except Exception:
         logger.exception("Optimization failed")
         raise
     logger.info(
