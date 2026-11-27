@@ -39,7 +39,7 @@ from typing import Dict, Tuple
 
 ROOT = Path(__file__).resolve().parent
 SQL_PATH = ROOT / "dbtempo.sql"
-CSV_PATH = ROOT / "Tempo Systeme" / "Geheimrollen" / "Daten für Tempo - Geheimrollen Werte Fertig.csv"
+CSV_PATH = ROOT / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv"
 
 # Scroll units consumed per level-up; 7 is the default for every scroll not listed here.
 SCROLL_UNITS: Dict[str, int] = {

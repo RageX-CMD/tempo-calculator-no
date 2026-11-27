@@ -970,9 +970,9 @@ def _ensure_teamarbeit_config() -> None:
         return
     csv_path = (
         _resource_dir()
-        / "Tempo Systeme"
-        / "Teamarbeit"
-        / "Daten für Tempo - Teamarbeit Werte Fertig.csv"
+        / "Tempo Systems"
+        / "Teamwork"
+        / "teamwork.csv"
     )
     _load_teamarbeit_costs(csv_path)
 
@@ -1476,28 +1476,25 @@ def _resolve_amulette_percentages(systems: List[PowerSystem], levels: Dict[str, 
 
 
 def _build_power_systems() -> List[PowerSystem]:
-    """EN: Build all tempo systems from the CSV files under "Tempo Systeme" (--use-csv).
-
-    DE: Baut alle Tempo-Systeme aus den CSV-Dateien unter "Tempo Systeme" (--use-csv).
-    """
+    """EN: Build all tempo systems from the CSV files under "Tempo Systems" (--use-csv)."""
     root = _resource_dir()
     systems = []
-    systems.append(_load_amulette(root / "Tempo Systeme" / "Amulette" / "Daten für Tempo - Amulette Werte Fertig.csv"))
+    systems.append(_load_amulette(root / "Tempo Systems" / "Amulets" / "amulets.csv"))
     systems.extend(
         _expand_schriftstein_systems(
-            [_load_schriftsteine(root / "Tempo Systeme" / "Schriftsteine" / "Daten für Tempo - Schriftsteine Werte Fertig.csv")]
+            [_load_schriftsteine(root / "Tempo Systems" / "Script Stones" / "script_stones.csv")]
         )
     )
-    systems.append(_load_geheimrollen(root / "Tempo Systeme" / "Geheimrollen" / "Daten für Tempo - Geheimrollen Werte Fertig.csv"))
-    geister_template = _load_geister(root / "Tempo Systeme" / "Geister" / "Daten für Tempo - Geister Werte Fertig.csv")
+    systems.append(_load_geheimrollen(root / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv"))
+    geister_template = _load_geister(root / "Tempo Systems" / "Spirits" / "spirits.csv")
     systems.extend(_expand_geist_systems(geister_template))
-    systems.append(_load_teamarbeit(root / "Tempo Systeme" / "Teamarbeit" / "Daten für Tempo - Teamarbeit Werte Fertig.csv"))
-    systems.extend(_load_veredelung_systems(root / "Tempo Systeme" / "Veredelung" / "Daten für Tempo - Veredelung Werte Fertig.csv"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Gleichgewichtstraining Myoboku-Berg Fertig.csv", "myoboku_balance", "Myoboku Balance Training", "myoboku_balance"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Kontrolle Myoboku-Berg Fertig.csv", "myoboku_control", "Myoboku Control", "myoboku_control"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Krötenhandschlag Myoboku-Berg Fertig .csv", "myoboku_toad", "Myoboku Toad Handshake", "myoboku_toad"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Tai Training Myoboku-Berg Fertig.csv", "myoboku_tai", "Myoboku Tai Training", "myoboku_tai"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Nin-Jutsu-Spezialtraining Myoboku-Berg Fertig.csv", "myoboku_ninjutsu", "Myoboku Ninjutsu Training", "myoboku_ninjutsu"))
+    systems.append(_load_teamarbeit(root / "Tempo Systems" / "Teamwork" / "teamwork.csv"))
+    systems.extend(_load_veredelung_systems(root / "Tempo Systems" / "Refine" / "refine.csv"))
+    systems.append(_load_myoboku_system(root / "Tempo Systems" / "Mt Myoboku" / "myoboku_balance.csv", "myoboku_balance", "Myoboku Balance Training", "myoboku_balance"))
+    systems.append(_load_myoboku_system(root / "Tempo Systems" / "Mt Myoboku" / "myoboku_control.csv", "myoboku_control", "Myoboku Control", "myoboku_control"))
+    systems.append(_load_myoboku_system(root / "Tempo Systems" / "Mt Myoboku" / "myoboku_toad.csv", "myoboku_toad", "Myoboku Toad Handshake", "myoboku_toad"))
+    systems.append(_load_myoboku_system(root / "Tempo Systems" / "Mt Myoboku" / "myoboku_tai.csv", "myoboku_tai", "Myoboku Tai Training", "myoboku_tai"))
+    systems.append(_load_myoboku_system(root / "Tempo Systems" / "Mt Myoboku" / "myoboku_ninjutsu.csv", "myoboku_ninjutsu", "Myoboku Ninjutsu Training", "myoboku_ninjutsu"))
     return [system for system in systems if system.levels]
 
 

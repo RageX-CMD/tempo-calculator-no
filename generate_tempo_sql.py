@@ -1,8 +1,4 @@
-"""EN: Turn the CSV files under "Tempo Systeme" into the INSERT statements of dbtempo.sql.
-
-DE: Wandelt die CSV-Dateien unter "Tempo Systeme" in die INSERT-Anweisungen von
-dbtempo.sql um.
-"""
+"""EN: Turn the CSV files under "Tempo Systems" into the INSERT statements of dbtempo.sql."""
 import csv
 from pathlib import Path
 
@@ -10,10 +6,7 @@ root = Path(__file__).resolve().parent
 
 
 def parse_rows(path: Path, delimiter: str = ","):
-    """EN: Read a CSV into a list of column-name -> value rows, skipping blank lines.
-
-    DE: Liest eine CSV als Liste von Zeilen mit Spaltenname -> Wert; Leerzeilen entfallen.
-    """
+    """EN: Read a CSV into a list of column-name -> value rows, skipping blank lines."""
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as f:
         reader = csv.reader(f, delimiter=delimiter)
         rows = [row for row in reader]
@@ -31,20 +24,12 @@ def parse_rows(path: Path, delimiter: str = ","):
 
 
 def sql_quote(value: str) -> str:
-    """EN: Quote a value as an SQL string literal, doubling single quotes.
-
-    DE: Setzt einen Wert als SQL-Zeichenkette in Anführungszeichen und verdoppelt
-    einfache Hochkommas.
-    """
+    """EN: Quote a value as an SQL string literal, doubling single quotes."""
     return "'" + value.replace("'", "''") + "'"
 
 
 def parse_target_level(level_field: str) -> int | None:
-    """EN: Get the target level from a cell like "3->4" or "4"; None if unparsable.
-
-    DE: Ermittelt das Ziel-Level aus einer Zelle wie "3->4" oder "4"; None, wenn es nicht
-    lesbar ist.
-    """
+    """EN: Get the target level from a cell like "3->4" or "4"; None if unparsable."""
     field = level_field.strip()
     for separator in ("->", "→"):
         if separator in field:
@@ -58,31 +43,31 @@ def parse_target_level(level_field: str) -> int | None:
         return None
 
 files = [
-    ("amulette", root / "Tempo Systeme" / "Amulette" / "Daten für Tempo - Amulette Werte Fertig.csv"),
-    ("veredelung", root / "Tempo Systeme" / "Veredelung" / "Daten für Tempo - Veredelung Werte Fertig.csv"),
-    ("schriftsteine", root / "Tempo Systeme" / "Schriftsteine" / "Daten für Tempo - Schriftsteine Werte Fertig.csv"),
-    ("geheimrollen", root / "Tempo Systeme" / "Geheimrollen" / "Daten für Tempo - Geheimrollen Werte Fertig.csv"),
-    ("geister", root / "Tempo Systeme" / "Geister" / "Daten für Tempo - Geister Werte Fertig.csv"),
-    ("teamarbeit", root / "Tempo Systeme" / "Teamarbeit" / "Daten für Tempo - Teamarbeit Werte Fertig.csv"),
-    ("myoboku_balance", root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Gleichgewichtstraining Myoboku-Berg Fertig.csv"),
-    ("myoboku_control", root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Kontrolle Myoboku-Berg Fertig.csv"),
-    ("myoboku_toad", root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Krötenhandschlag Myoboku-Berg Fertig .csv"),
-    ("myoboku_tai", root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Tai Training Myoboku-Berg Fertig.csv"),
-    ("myoboku_ninjutsu", root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Nin-Jutsu-Spezialtraining Myoboku-Berg Fertig.csv"),
+    ("amulette", root / "Tempo Systems" / "Amulets" / "amulets.csv"),
+    ("veredelung", root / "Tempo Systems" / "Refine" / "refine.csv"),
+    ("schriftsteine", root / "Tempo Systems" / "Script Stones" / "script_stones.csv"),
+    ("geheimrollen", root / "Tempo Systems" / "Secret Scrolls" / "secret_scrolls.csv"),
+    ("geister", root / "Tempo Systems" / "Spirits" / "spirits.csv"),
+    ("teamarbeit", root / "Tempo Systems" / "Teamwork" / "teamwork.csv"),
+    ("myoboku_balance", root / "Tempo Systems" / "Mt Myoboku" / "myoboku_balance.csv"),
+    ("myoboku_control", root / "Tempo Systems" / "Mt Myoboku" / "myoboku_control.csv"),
+    ("myoboku_toad", root / "Tempo Systems" / "Mt Myoboku" / "myoboku_toad.csv"),
+    ("myoboku_tai", root / "Tempo Systems" / "Mt Myoboku" / "myoboku_tai.csv"),
+    ("myoboku_ninjutsu", root / "Tempo Systems" / "Mt Myoboku" / "myoboku_ninjutsu.csv"),
 ]
 
 system_display = {
-    "amulette": "Amulette",
-    "veredelung": "Veredelung",
-    "schriftsteine": "Schriftsteine",
-    "geheimrollen": "Geheimrollen",
-    "geister": "Geister",
-    "teamarbeit": "Teamarbeit",
-    "myoboku_balance": "Myoboku Gleichgewichtstraining",
-    "myoboku_control": "Myoboku Kontrolle",
-    "myoboku_toad": "Myoboku Krötenhandschlag",
+    "amulette": "Amulets",
+    "veredelung": "Refine",
+    "schriftsteine": "Script Stones",
+    "geheimrollen": "Secret Scrolls",
+    "geister": "Spirits",
+    "teamarbeit": "Teamwork",
+    "myoboku_balance": "Myoboku Balance Training",
+    "myoboku_control": "Myoboku Control",
+    "myoboku_toad": "Myoboku Toad Handshake",
     "myoboku_tai": "Myoboku Tai Training",
-    "myoboku_ninjutsu": "Myoboku Nin-Jutsu-Spezialtraining",
+    "myoboku_ninjutsu": "Myoboku Ninjutsu Training",
 }
 
 system_values = []
@@ -99,11 +84,11 @@ for sys_key, path in files:
 
     if sys_key == "veredelung":
         slots = [
-            ("veredelung_helm", "Veredelung Helm"),
-            ("veredelung_klinge", "Veredelung Klinge"),
-            ("veredelung_ruestung", "Veredelung Rüstung"),
-            ("veredelung_schriftrolle", "Veredelung Schriftrolle"),
-            ("veredelung_kette", "Veredelung Kette"),
+            ("veredelung_helm", "Refine Helm"),
+            ("veredelung_klinge", "Refine Blade"),
+            ("veredelung_ruestung", "Refine Armor"),
+            ("veredelung_schriftrolle", "Refine Scroll"),
+            ("veredelung_kette", "Refine Necklace"),
         ]
         system_ids = []
         for name, display in slots:

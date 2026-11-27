@@ -63,7 +63,7 @@ Force a region: `--region eu` (or `na` / `asia`).
 
 The default data source is the region’s dump. Alternatives:
 
-- `--use-csv` — CSVs under `Tempo Systeme`
+- `--use-csv` — CSVs under `Tempo Systems`
 - `--use-mysql` — local MySQL database (do not put the password on the command line)
 - `--db path.sql` — explicit dump
 
@@ -84,7 +84,7 @@ Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and
 | `power_pack_optimizer.py` | Optimizer + GUI |
 | `regions.json` | Region registry |
 | `dbtempo.sql` | Tempo and pack data (Europe) |
-| `Tempo Systeme/` | CSV sources |
+| `Tempo Systems/` | CSV sources |
 | `generate_tempo_sql.py` | Build SQL dump from CSVs |
 | `fix_geheimrollen_costs.py` | One-off Secret Scroll cost fix |
 | `user_settings.json` | Personal profiles (not in Git) |
