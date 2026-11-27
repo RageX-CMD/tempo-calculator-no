@@ -1,15 +1,15 @@
-# Logdateien jedes Programmlaufs
+# Log files from each program run
 logs/
 
-# Persönliche Profile (Level, Paketbestände) - wird beim ersten Start neu erzeugt
+# Personal profiles (levels, pack counts) - recreated on first start
 user_settings.json
 custom_packs.json
 
-# Sicherungskopien von Datenmigrationen
+# Backups from data migrations
 *.sql.bak
 
-# Lokale SQLite-Datenbank und DB-Browser-Arbeitsdatei; die Daten liegen als
-# dbtempo.sql im Repo, die .db wird daraus lokal erzeugt
+# Local SQLite database and DB Browser work files; data lives as
+# dbtempo.sql in the repo, the .db is created locally from it
 *.db
 *.sqlite
 *.sqlite3
@@ -35,7 +35,7 @@ env/
 .idea/
 *.swp
 
-# Betriebssystem
+# Operating system
 Thumbs.db
 desktop.ini
 .DS_Store

@@ -24,7 +24,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Fertig. Ordner zum Weitergeben:
+echo Done. Folder to distribute:
 echo   %~dp0dist\TempoCalculator\
-echo Darin TempoCalculator.exe starten. Python ist bei den anderen nicht noetig.
+echo Start TempoCalculator.exe inside it. Recipients do not need Python.
 pause

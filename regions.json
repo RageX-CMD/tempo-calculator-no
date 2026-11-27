@@ -3,17 +3,17 @@
   "regions": [
     {
       "id": "eu",
-      "name": "Europa",
+      "name": "Europe",
       "db": "dbtempo.sql"
     },
     {
       "id": "na",
-      "name": "Amerika",
+      "name": "Americas",
       "db": null
     },
     {
       "id": "asia",
-      "name": "Asien",
+      "name": "Asia",
       "db": null
     }
   ]

@@ -40,23 +40,50 @@ LOG_KEEP_RUNS = 20
 DEFAULT_REGION_ID = "eu"
 
 ITEM_DISPLAY_NAMES: Dict[str, str] = {
-    "training_potion": "Trainingstrank",
-    "cave_key": "Höhlenschlüssel",
-    "secret_scroll_fragment": "Geheimrollen-Fragmente",
-    "bottle_of_truth": "Flaschen der Wahrheit",
-    "myoboku_balance": "Gabe des Myoboku-Bergs",
-    "myoboku_control": "Weisheit des Myoboku-Bergs",
-    "myoboku_toad": "Erfahrung des Myoboku-Bergs",
-    "myoboku_tai": "Ernte auf dem Myoboku-Berg",
-    "myoboku_ninjutsu": "Nin-Jutsu Myoboku-Berg",
-    "refine_mark_low": "Niedrige Veredelungszeichen",
-    "refine_mark_mid": "Mittlere Veredelungszeichen",
-    "refine_mark_high": "Höhere Veredelungszeichen",
-    "refine_mark_top": "Top Veredelungszeichen",
-    "unseal_mark": "Entsiegelungszeichen",
-    "amulet_stone": "Amulettsteine",
-    "summon_contract": "Beschwörungsverträge",
-    "combat_tactic_fragment_choice_pack": "Kampftaktikfragment-Auswahlpaket",
+    "training_potion": "Training Potion",
+    "cave_key": "Cave Key",
+    "secret_scroll_fragment": "Secret Scroll Fragments",
+    "bottle_of_truth": "Bottles of Truth",
+    "myoboku_balance": "Gift of Mt. Myoboku",
+    "myoboku_control": "Wisdom of Mt. Myoboku",
+    "myoboku_toad": "Experience of Mt. Myoboku",
+    "myoboku_tai": "Harvest of Mt. Myoboku",
+    "myoboku_ninjutsu": "Ninjutsu of Mt. Myoboku",
+    "refine_mark_low": "Low Refine Marks",
+    "refine_mark_mid": "Mid Refine Marks",
+    "refine_mark_high": "High Refine Marks",
+    "refine_mark_top": "Top Refine Marks",
+    "unseal_mark": "Unseal Marks",
+    "amulet_stone": "Amulet Stones",
+    "summon_contract": "Summon Contracts",
+    "combat_tactic_fragment_choice_pack": "Combat Tactic Fragment Choice Pack",
+}
+
+# German in-game names still accepted when typing items on the CLI.
+ITEM_NAME_ALIASES: Dict[str, str] = {
+    "trainingstrank": "training_potion",
+    "höhlenschlüssel": "cave_key",
+    "hohlenschlussel": "cave_key",
+    "geheimrollen-fragmente": "secret_scroll_fragment",
+    "geheimrollenfragmente": "secret_scroll_fragment",
+    "flaschen der wahrheit": "bottle_of_truth",
+    "gabe des myoboku-bergs": "myoboku_balance",
+    "weisheit des myoboku-bergs": "myoboku_control",
+    "erfahrung des myoboku-bergs": "myoboku_toad",
+    "ernte auf dem myoboku-berg": "myoboku_tai",
+    "nin-jutsu myoboku-berg": "myoboku_ninjutsu",
+    "niedrige veredelungszeichen": "refine_mark_low",
+    "mittlere veredelungszeichen": "refine_mark_mid",
+    "höhere veredelungszeichen": "refine_mark_high",
+    "hohere veredelungszeichen": "refine_mark_high",
+    "top veredelungszeichen": "refine_mark_top",
+    "entsiegelungszeichen": "unseal_mark",
+    "entsiegelungspakete": "unseal_mark",
+    "amulettsteine": "amulet_stone",
+    "amulettpaket": "amulet_stone",
+    "beschwörungsverträge": "summon_contract",
+    "beschwoervertraege": "summon_contract",
+    "kampftaktikfragment-auswahlpaket": "combat_tactic_fragment_choice_pack",
 }
 
 logger = logging.getLogger("tempo_optimizer")
@@ -269,7 +296,7 @@ def _load_region_registry() -> Dict:
     """
     fallback = {
         "default": DEFAULT_REGION_ID,
-        "regions": [{"id": DEFAULT_REGION_ID, "name": "Europa", "db": "dbtempo.sql"}],
+        "regions": [{"id": DEFAULT_REGION_ID, "name": "Europe", "db": "dbtempo.sql"}],
     }
     if not REGIONS_PATH.exists():
         return fallback
@@ -280,7 +307,7 @@ def _load_region_registry() -> Dict:
             return fallback
         return data
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
-        logger.exception("Could not read %s - using Europa as the only region", REGIONS_PATH)
+        logger.exception("Could not read %s - using Europe as the only region", REGIONS_PATH)
         return fallback
 
 
@@ -322,10 +349,7 @@ def _region_db_path(region_id: str) -> Optional[Path]:
 
 
 def _profile_region_id(profile_data: Dict) -> str:
-    """EN: Region stored on a profile, defaulting to Europa.
-
-    DE: Region eines Profils, Standard Europa.
-    """
+    """EN: Region stored on a profile, defaulting to Europe."""
     region_id = str(profile_data.get("region") or DEFAULT_REGION_ID).strip()
     if _region_by_id(region_id) is None:
         return DEFAULT_REGION_ID
@@ -362,50 +386,48 @@ def _apply_item_inventory(
 
 
 # Pack options for each pack type. Each pack can be redeemed for exactly one reward.
+# Pack type names stay as in-game identifiers; reward labels use English display names.
 power_pack_type_options: Dict[str, List[PackOption]] = {
     "Kampfkraft Paket": [
-        PackOption("Kampfkraft Paket", "Trainingstrank x25", "training_potion", 25),
-        PackOption("Kampfkraft Paket", "Höhlenschlüssel x20", "cave_key", 20),
-        PackOption("Kampfkraft Paket", "Geheimrollen-Fragmente x15", "secret_scroll_fragment", 15),
-        PackOption("Kampfkraft Paket", "Flaschen der Wahrheit x12", "bottle_of_truth", 12),
-        PackOption("Kampfkraft Paket", "Gabe des Myoboku-Bergs x25", "myoboku_balance", 25),
-        PackOption("Kampfkraft Paket", "Weisheit des Myoboku-Bergs x25", "myoboku_control", 25),
-        PackOption("Kampfkraft Paket", "Erfahrung des Myoboku-Bergs x25", "myoboku_toad", 25),
-        PackOption("Kampfkraft Paket", "Niedrige Veredelungszeichen x20", "refine_mark_low", 20),
-        PackOption("Kampfkraft Paket", "Mittlere Veredelungszeichen x12", "refine_mark_mid", 12),
-        PackOption("Kampfkraft Paket", "Höhere Veredelungszeichen x6", "refine_mark_high", 6),
-        PackOption("Kampfkraft Paket", "Top Veredelungszeichen x4", "refine_mark_top", 4),
-        PackOption("Kampfkraft Paket", "Entsiegelungspakete x25", "unseal_mark", 250),
-        PackOption("Kampfkraft Paket", "Amulettpaket x2", "amulet_stone", 2),
+        PackOption("Kampfkraft Paket", "Training Potion x25", "training_potion", 25),
+        PackOption("Kampfkraft Paket", "Cave Key x20", "cave_key", 20),
+        PackOption("Kampfkraft Paket", "Secret Scroll Fragments x15", "secret_scroll_fragment", 15),
+        PackOption("Kampfkraft Paket", "Bottles of Truth x12", "bottle_of_truth", 12),
+        PackOption("Kampfkraft Paket", "Gift of Mt. Myoboku x25", "myoboku_balance", 25),
+        PackOption("Kampfkraft Paket", "Wisdom of Mt. Myoboku x25", "myoboku_control", 25),
+        PackOption("Kampfkraft Paket", "Experience of Mt. Myoboku x25", "myoboku_toad", 25),
+        PackOption("Kampfkraft Paket", "Low Refine Marks x20", "refine_mark_low", 20),
+        PackOption("Kampfkraft Paket", "Mid Refine Marks x12", "refine_mark_mid", 12),
+        PackOption("Kampfkraft Paket", "High Refine Marks x6", "refine_mark_high", 6),
+        PackOption("Kampfkraft Paket", "Top Refine Marks x4", "refine_mark_top", 4),
+        PackOption("Kampfkraft Paket", "Unseal Marks x25", "unseal_mark", 250),
+        PackOption("Kampfkraft Paket", "Amulet Stones x2", "amulet_stone", 2),
         # Other non-tempo rewards are intentionally omitted or treated as zero-value in this model.
     ],
     "Kampfkraft Paket 2": [
-        PackOption("Kampfkraft Paket 2", "Trainingstrank x25", "training_potion", 25),
-        PackOption("Kampfkraft Paket 2", "Höhlenschlüssel x20", "cave_key", 20),
-        PackOption("Kampfkraft Paket 2", "Geheimrollen-Fragmente x13", "secret_scroll_fragment", 13),
-        PackOption("Kampfkraft Paket 2", "Flaschen der Wahrheit x10", "bottle_of_truth", 10),
-        PackOption("Kampfkraft Paket 2", "Gabe des Myoboku-Bergs x25", "myoboku_balance", 25),
-        PackOption("Kampfkraft Paket 2", "Weisheit des Myoboku-Bergs x25", "myoboku_control", 25),
-        PackOption("Kampfkraft Paket 2", "Erfahrung des Myoboku-Bergs x25", "myoboku_toad", 25),
-        PackOption("Kampfkraft Paket 2", "Ernte auf dem Myoboku-Berg x25", "myoboku_tai", 25),
-        PackOption("Kampfkraft Paket 2", "Niedrige Veredelungszeichen x20", "refine_mark_low", 20),
-        PackOption("Kampfkraft Paket 2", "Mittlere Veredelungszeichen x12", "refine_mark_mid", 12),
-        PackOption("Kampfkraft Paket 2", "Höhere Veredelungszeichen x6", "refine_mark_high", 6),
-        PackOption("Kampfkraft Paket 2", "Top Veredelungszeichen x4", "refine_mark_top", 4),
-        PackOption("Kampfkraft Paket 2", "Entsiegelungspakete x25", "unseal_mark", 250),
-        PackOption("Kampfkraft Paket 2", "Amulettpaket x2", "amulet_stone", 2),
-        # The following options are included as placeholders but do not currently contribute to the tempo systems.
-        PackOption("Kampfkraft Paket 2", "Kampftaktikfragment-Auswahlpaket x1", "combat_tactic_fragment_choice_pack", 1),
+        PackOption("Kampfkraft Paket 2", "Training Potion x25", "training_potion", 25),
+        PackOption("Kampfkraft Paket 2", "Cave Key x20", "cave_key", 20),
+        PackOption("Kampfkraft Paket 2", "Secret Scroll Fragments x13", "secret_scroll_fragment", 13),
+        PackOption("Kampfkraft Paket 2", "Bottles of Truth x10", "bottle_of_truth", 10),
+        PackOption("Kampfkraft Paket 2", "Gift of Mt. Myoboku x25", "myoboku_balance", 25),
+        PackOption("Kampfkraft Paket 2", "Wisdom of Mt. Myoboku x25", "myoboku_control", 25),
+        PackOption("Kampfkraft Paket 2", "Experience of Mt. Myoboku x25", "myoboku_toad", 25),
+        PackOption("Kampfkraft Paket 2", "Harvest of Mt. Myoboku x25", "myoboku_tai", 25),
+        PackOption("Kampfkraft Paket 2", "Low Refine Marks x20", "refine_mark_low", 20),
+        PackOption("Kampfkraft Paket 2", "Mid Refine Marks x12", "refine_mark_mid", 12),
+        PackOption("Kampfkraft Paket 2", "High Refine Marks x6", "refine_mark_high", 6),
+        PackOption("Kampfkraft Paket 2", "Top Refine Marks x4", "refine_mark_top", 4),
+        PackOption("Kampfkraft Paket 2", "Unseal Marks x25", "unseal_mark", 250),
+        PackOption("Kampfkraft Paket 2", "Amulet Stones x2", "amulet_stone", 2),
+        # Placeholder; does not currently contribute to the tempo systems.
+        PackOption("Kampfkraft Paket 2", "Combat Tactic Fragment Choice Pack x1", "combat_tactic_fragment_choice_pack", 1),
     ],
 }
 
 
 def _item_aliases() -> Dict[str, str]:
-    """EN: Map lowercased item ids and German display names to canonical item_type.
-
-    DE: Ordnet kleingeschriebene IDs und deutsche Anzeigenamen dem item_type zu.
-    """
-    aliases: Dict[str, str] = {}
+    """EN: Map lowercased item ids and display/alias names to canonical item_type."""
+    aliases: Dict[str, str] = dict(ITEM_NAME_ALIASES)
     for item_type, display in ITEM_DISPLAY_NAMES.items():
         aliases[item_type.lower()] = item_type
         aliases[display.lower()] = item_type
@@ -413,10 +435,7 @@ def _item_aliases() -> Dict[str, str]:
 
 
 def _resolve_item_type(token: str) -> Optional[str]:
-    """EN: Accept an item id or German name; return the canonical item_type or None.
-
-    DE: Nimmt eine Item-ID oder den deutschen Namen; liefert den item_type oder None.
-    """
+    """EN: Accept an item id or known display/alias name; return canonical item_type or None."""
     key = str(token or "").strip().lower()
     if not key:
         return None
@@ -424,11 +443,59 @@ def _resolve_item_type(token: str) -> Optional[str]:
 
 
 def _pack_option_description(item_type: str, item_count: int) -> str:
-    """EN: Build the usual 'Display name xN' label for a pack reward.
-
-    DE: Baut die übliche Beschriftung 'Anzeigename xN' für eine Paketbelohnung.
-    """
+    """EN: Build the usual 'Display name xN' label for a pack reward."""
     return f"{_item_display_name(item_type)} x{item_count}"
+
+
+def _system_display_name(system_name: str, fallback: str = "") -> str:
+    """EN: English display label for a tempo system id."""
+    fixed = {
+        "amulette": "Amulets",
+        "teamarbeit": "Teamwork",
+        "geheimrollen": "Secret Scrolls",
+        "geister": "Spirits",
+        "schriftsteine": "Script Stones",
+        "veredelung_helm": "Refine Helm",
+        "veredelung_klinge": "Refine Blade",
+        "veredelung_ruestung": "Refine Armor",
+        "veredelung_schriftrolle": "Refine Scroll",
+        "veredelung_kette": "Refine Necklace",
+        "myoboku_balance": "Myoboku Balance Training",
+        "myoboku_control": "Myoboku Control",
+        "myoboku_toad": "Myoboku Toad Handshake",
+        "myoboku_tai": "Myoboku Tai Training",
+        "myoboku_ninjutsu": "Myoboku Ninjutsu Training",
+    }
+    if system_name in fixed:
+        return fixed[system_name]
+    if system_name.startswith("schriftstein_"):
+        suffix = system_name.rsplit("_", 1)[-1]
+        return f"Script Stone {suffix}"
+    if system_name.startswith("geheimrolle_"):
+        return fallback or system_name.replace("geheimrolle_", "Secret Scroll ").replace("_", " ").title()
+    for name, display in RED_GEIST_SPIRITS:
+        if name == system_name:
+            return display
+    return fallback or system_name
+
+
+def _localize_power_systems(systems: List[PowerSystem]) -> List[PowerSystem]:
+    """EN: Replace German SQL/CSV display names with English UI labels."""
+    return [
+        PowerSystem(name=system.name, display_name=_system_display_name(system.name, system.display_name), levels=system.levels)
+        for system in systems
+    ]
+
+
+def _localize_pack_options(pack_type_options: Dict[str, List[PackOption]]) -> Dict[str, List[PackOption]]:
+    """EN: Rebuild pack reward labels with English item display names."""
+    localized: Dict[str, List[PackOption]] = {}
+    for pack_name, options in pack_type_options.items():
+        localized[pack_name] = [
+            PackOption(pack_name, _pack_option_description(opt.item_type, opt.item_count), opt.item_type, opt.item_count)
+            for opt in options
+        ]
+    return localized
 
 
 def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
@@ -522,28 +589,25 @@ def _parse_named_count(raw: str) -> Tuple[str, int]:
     elif ":" in text:
         name, count_text = text.split(":", 1)
     else:
-        raise ValueError(f"Erwarte Name=Anzahl, erhalten: {raw}")
+        raise ValueError(f"Expected Name=Count, got: {raw}")
     name = name.strip()
     if not name:
-        raise ValueError(f"Leerer Name in: {raw}")
+        raise ValueError(f"Empty name in: {raw}")
     try:
         count = int(count_text.strip())
     except ValueError as exc:
-        raise ValueError(f"Ungültige Anzahl in: {raw}") from exc
+        raise ValueError(f"Invalid count in: {raw}") from exc
     if count < 0:
-        raise ValueError(f"Anzahl darf nicht negativ sein: {raw}")
+        raise ValueError(f"Count must not be negative: {raw}")
     return name, count
 
 
 def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
-    """EN: Parse 'Pack name|item:count|item:count' into a pack type and its rewards.
-
-    DE: Liest 'Paketname|item:anzahl|item:anzahl' als Paketart mit Belohnungen.
-    """
+    """EN: Parse 'Pack name|item:count|item:count' into a pack type and its rewards."""
     parts = [part.strip() for part in str(raw).split("|") if part.strip()]
     if len(parts) < 2:
         raise ValueError(
-            "Erwarte 'Paketname|item:anzahl|...' z.B. "
+            "Expected 'PackName|item:count|...' e.g. "
             "'Kampfkraft Paket 3|training_potion:25|cave_key:20'"
         )
     pack_name = parts[0]
@@ -556,18 +620,13 @@ def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
 
 
 def _upsert_custom_pack(pack_name: str, options: List[PackOption]) -> None:
-    """EN: Add or replace one custom pack and write custom_packs.json.
-
-    DE: Fügt ein eigenes Paket hinzu oder ersetzt es und schreibt custom_packs.json.
-    """
+    """EN: Add or replace one custom pack and write custom_packs.json."""
     if not pack_name.strip():
-        raise ValueError("Paketname fehlt.")
+        raise ValueError("Pack name is missing.")
     if pack_name.strip() in power_pack_type_options:
-        raise ValueError(
-            "Die Original-Pakete dürfen nicht überschrieben werden. Bitte einen neuen Namen wählen."
-        )
+        raise ValueError("Original packs cannot be overwritten. Choose a new name.")
     if not options:
-        raise ValueError("Paket braucht mindestens eine Belohnung.")
+        raise ValueError("A pack needs at least one reward.")
     custom = _load_custom_pack_definitions()
     custom[pack_name.strip()] = [
         PackOption(pack_name.strip(), opt.description, opt.item_type, opt.item_count) for opt in options
@@ -577,24 +636,18 @@ def _upsert_custom_pack(pack_name: str, options: List[PackOption]) -> None:
 
 
 def _print_known_items() -> None:
-    """EN: Print item ids that packs can award.
-
-    DE: Zeigt Item-IDs, die Pakete ausgeben können.
-    """
-    logger.info("Bekannte Items (ID = Anzeigename):")
+    """EN: Print item ids that packs can award."""
+    logger.info("Known items (ID = display name):")
     for item_type, display in ITEM_DISPLAY_NAMES.items():
         logger.info("  %-36s  %s", item_type, display)
 
 
 def _print_known_packs(pack_type_options: Dict[str, List[PackOption]]) -> None:
-    """EN: Print every loaded pack type and its rewards.
-
-    DE: Listet alle geladenen Paketarten und ihre Belohnungen.
-    """
+    """EN: Print every loaded pack type and its rewards."""
     if not pack_type_options:
-        logger.info("Keine Pakete geladen.")
+        logger.info("No packs loaded.")
         return
-    logger.info("Paketarten:")
+    logger.info("Pack types:")
     for pack_name, options in pack_type_options.items():
         logger.info("  %s", pack_name)
         for opt in options:
@@ -602,17 +655,14 @@ def _print_known_packs(pack_type_options: Dict[str, List[PackOption]]) -> None:
 
 
 def _run_add_pack_wizard() -> None:
-    """EN: Interactive console flow to define a new pack type.
-
-    DE: Interaktive Konsole, um eine neue Paketart anzulegen.
-    """
+    """EN: Interactive console flow to define a new pack type."""
     _print_known_items()
     print()
-    pack_name = input("Paketname: ").strip()
+    pack_name = input("Pack name: ").strip()
     if not pack_name:
-        raise ValueError("Kein Paketname angegeben.")
-    print("Belohnungen: 'Item Anzahl' (ID oder deutscher Name), z.B. Trainingstrank 25")
-    print("Leere Zeile beendet die Eingabe.")
+        raise ValueError("No pack name given.")
+    print("Rewards: 'Item Count' (ID or display name), e.g. Training Potion 25")
+    print("Empty line ends input.")
     options: List[PackOption] = []
     while True:
         line = input("> ").strip()
@@ -620,17 +670,17 @@ def _run_add_pack_wizard() -> None:
             break
         parts = line.split()
         if len(parts) < 2:
-            print("Bitte 'Item Anzahl' eingeben.")
+            print("Enter 'Item Count'.")
             continue
         count_token = parts[-1]
         item_token = " ".join(parts[:-1])
         try:
             count = int(count_token)
         except ValueError:
-            print("Anzahl muss eine ganze Zahl sein.")
+            print("Count must be a whole number.")
             continue
         if count <= 0:
-            print("Anzahl muss größer 0 sein.")
+            print("Count must be greater than 0.")
             continue
         item_type = _resolve_item_type(item_token) or item_token
         options.append(PackOption(pack_name, _pack_option_description(item_type, count), item_type, count))
@@ -735,7 +785,7 @@ def _load_amulette(path: Path) -> PowerSystem:
         cost = _parse_int(row.get("COST"))
         speed_gain = _parse_float(row.get("Tempo +"))
         levels.append(LevelRequirement(level=target_level, cost_options=[{"amulet_stone": cost}], speed_gain=speed_gain))
-    return PowerSystem(name="amulette", display_name="Amulette", levels=levels)
+    return PowerSystem(name="amulette", display_name="Amulets", levels=levels)
 
 
 def _load_teamarbeit_costs(path: Path) -> PowerSystem:
@@ -766,7 +816,7 @@ def _load_teamarbeit_costs(path: Path) -> PowerSystem:
                 speed_gain=0.0,
             )
         )
-    return PowerSystem(name="teamarbeit", display_name="Teamarbeit", levels=levels)
+    return PowerSystem(name="teamarbeit", display_name="Teamwork", levels=levels)
 
 
 def _load_teamarbeit(path: Path) -> PowerSystem:
@@ -847,17 +897,17 @@ def _parse_teamarbeit_roster(text: str) -> Dict[Tuple[int, int], int]:
             continue
         else:
             raise ValueError(
-                f"Ungültiges Format: '{chunk}' (erwartet z.B. '3:5:2' für 2 Einheiten auf Level 3, Step 5)"
+                f"Invalid format: '{chunk}' (expected e.g. '3:5:2' for 2 units at level 3, step 5)"
             )
         if count < 0:
-            raise ValueError(f"Negative Werte nicht erlaubt: '{chunk}'")
+            raise ValueError(f"Negative values are not allowed: '{chunk}'")
         if level < 1 or level > 10:
-            raise ValueError(f"Level muss 1–10 sein: '{chunk}'")
+            raise ValueError(f"Level must be 1–10: '{chunk}'")
         max_step = TEAMARBEIT_LEVEL_NODES.get(level, 0)
         if max_step <= 0:
-            raise ValueError(f"Unbekanntes Teamarbeit-Level {level}")
+            raise ValueError(f"Unknown Teamwork level {level}")
         if step < 0 or step > max_step:
-            raise ValueError(f"Step muss 0–{max_step} für Level {level} sein: '{chunk}'")
+            raise ValueError(f"Step must be 0–{max_step} for level {level}: '{chunk}'")
         if count > 0:
             result[(level, step)] = result.get((level, step), 0) + count
     return result
@@ -982,28 +1032,28 @@ def _load_geheimrollen(path: Path) -> PowerSystem:
             previous_costs["secret_scroll_fragment"] = cost_a
         if cost_b > 0:
             previous_costs["bottle_of_truth"] = cost_b
-    return PowerSystem(name="geheimrollen", display_name="Geheimrollen", levels=levels)
+    return PowerSystem(name="geheimrollen", display_name="Secret Scrolls", levels=levels)
 
 
 # Red spirit tracks share the same level curve as the legacy aggregate `geister` system.
 RED_GEIST_SPIRITS: Tuple[Tuple[str, str], ...] = (
-    ("geist_kurama_jung", "Kurama [Jung]"),
+    ("geist_kurama_jung", "Kurama [Young]"),
     ("geist_shima", "Shima"),
-    ("geist_grosse_spinne", "Große Spinne"),
-    ("geist_hunderfussler", "Hunderfüßer"),
+    ("geist_grosse_spinne", "Giant Spider"),
+    ("geist_hunderfussler", "Centipede"),
     ("geist_manda_ryuuchidou", "Manda [Ryuuchidou]"),
     ("geist_aoda", "Aoda"),
-    ("geist_gamakichi_grosser_ninja_krieg", "Gamakichi [Großer Ninja Krieg]"),
+    ("geist_gamakichi_grosser_ninja_krieg", "Gamakichi [Great Ninja War]"),
     ("geist_gamahiro", "Gamahiro"),
     ("geist_manda", "Manda"),
     ("geist_fukasaku", "Fukasaku"),
     ("geist_katsuyu", "Katsuyu"),
-    ("geist_fuenffaches_rashomon", "Fünffaches Rashomon"),
+    ("geist_fuenffaches_rashomon", "Fivefold Rashomon"),
     ("geist_hai", "Hai"),
 )
 
 GEIST_LEVEL_OPTIONS: Tuple[Tuple[int, str], ...] = (
-    (0, "0 - Nicht freigeschaltet"),
+    (0, "0 - Not unlocked"),
     (1, "1 - Wind"),
     (2, "2 - Lightning"),
     (3, "3 - Fire"),
@@ -1015,6 +1065,20 @@ GEIST_LEVEL_OPTIONS: Tuple[Tuple[int, str], ...] = (
 )
 GEIST_LEVEL_LABELS: Tuple[str, ...] = tuple(label for _level, label in GEIST_LEVEL_OPTIONS)
 _GEIST_LEVEL_BY_LABEL: Dict[str, int] = {label: level for level, label in GEIST_LEVEL_OPTIONS}
+# Older German profile labels still map to the same levels.
+_GEIST_LEVEL_BY_LABEL.update(
+    {
+        "0 - Nicht freigeschaltet": 0,
+        "1 - Wind": 1,
+        "2 - Lightning": 2,
+        "3 - Fire": 3,
+        "4 - Water": 4,
+        "5 - Mountain": 5,
+        "6 - Lake": 6,
+        "7 - Earth": 7,
+        "8 - Explosive": 8,
+    }
+)
 
 
 def _format_geist_level(level: int) -> str:
@@ -1080,7 +1144,7 @@ def _load_geister(path: Path) -> PowerSystem:
             cost_options=[{"summon_contract": cost_contracts, "unseal_mark": cost_signs}],
             speed_gain=speed_gain,
         ))
-    return PowerSystem(name="geister", display_name="Geister", levels=levels)
+    return PowerSystem(name="geister", display_name="Spirits", levels=levels)
 
 
 def _load_veredelung_systems(path: Path) -> List[PowerSystem]:
@@ -1119,11 +1183,11 @@ def _load_veredelung_systems(path: Path) -> List[PowerSystem]:
         return []
 
     system_templates = [
-        ("veredelung_helm", "Veredelung Helm"),
-        ("veredelung_klinge", "Veredelung Klinge"),
-        ("veredelung_ruestung", "Veredelung Rüstung"),
-        ("veredelung_schriftrolle", "Veredelung Schriftrolle"),
-        ("veredelung_kette", "Veredelung Kette"),
+        ("veredelung_helm", "Refine Helm"),
+        ("veredelung_klinge", "Refine Blade"),
+        ("veredelung_ruestung", "Refine Armor"),
+        ("veredelung_schriftrolle", "Refine Scroll"),
+        ("veredelung_kette", "Refine Necklace"),
     ]
     return [PowerSystem(name=name, display_name=display_name, levels=list(levels)) for name, display_name in system_templates]
 
@@ -1147,14 +1211,14 @@ def _load_schriftsteine(path: Path) -> PowerSystem:
         if cost <= 0.0:
             continue
         levels.append(LevelRequirement(level=target_level, cost_options=[{"cave_key": cost}], speed_gain=speed_gain))
-    return PowerSystem(name="schriftsteine", display_name="Schriftsteine", levels=levels)
+    return PowerSystem(name="schriftsteine", display_name="Script Stones", levels=levels)
 
 
 # A player owns five Schriftsteine, each levelled independently but all sharing the
 # same cost/tempo table, so the loaded aggregate system is expanded into five slots
 # (same approach as Veredelung).
 SCHRIFTSTEIN_SLOTS: Tuple[Tuple[str, str], ...] = tuple(
-    (f"schriftstein_{index}", f"Schriftstein {index}") for index in range(1, 6)
+    (f"schriftstein_{index}", f"Script Stone {index}") for index in range(1, 6)
 )
 SCHRIFTSTEIN_SYSTEM_NAMES: Tuple[str, ...] = tuple(name for name, _display in SCHRIFTSTEIN_SLOTS)
 
@@ -1429,11 +1493,11 @@ def _build_power_systems() -> List[PowerSystem]:
     systems.extend(_expand_geist_systems(geister_template))
     systems.append(_load_teamarbeit(root / "Tempo Systeme" / "Teamarbeit" / "Daten für Tempo - Teamarbeit Werte Fertig.csv"))
     systems.extend(_load_veredelung_systems(root / "Tempo Systeme" / "Veredelung" / "Daten für Tempo - Veredelung Werte Fertig.csv"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Gleichgewichtstraining Myoboku-Berg Fertig.csv", "myoboku_balance", "Myoboku Gleichgewichtstraining", "myoboku_balance"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Kontrolle Myoboku-Berg Fertig.csv", "myoboku_control", "Myoboku Kontrolle", "myoboku_control"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Krötenhandschlag Myoboku-Berg Fertig .csv", "myoboku_toad", "Myoboku Krötenhandschlag", "myoboku_toad"))
+    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Gleichgewichtstraining Myoboku-Berg Fertig.csv", "myoboku_balance", "Myoboku Balance Training", "myoboku_balance"))
+    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Kontrolle Myoboku-Berg Fertig.csv", "myoboku_control", "Myoboku Control", "myoboku_control"))
+    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Krötenhandschlag Myoboku-Berg Fertig .csv", "myoboku_toad", "Myoboku Toad Handshake", "myoboku_toad"))
     systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Tai Training Myoboku-Berg Fertig.csv", "myoboku_tai", "Myoboku Tai Training", "myoboku_tai"))
-    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Nin-Jutsu-Spezialtraining Myoboku-Berg Fertig.csv", "myoboku_ninjutsu", "Myoboku Nin-Jutsu-Spezialtraining", "myoboku_ninjutsu"))
+    systems.append(_load_myoboku_system(root / "Tempo Systeme" / "Myobokuberg" / "Daten für Tempo - Nin-Jutsu-Spezialtraining Myoboku-Berg Fertig.csv", "myoboku_ninjutsu", "Myoboku Ninjutsu Training", "myoboku_ninjutsu"))
     return [system for system in systems if system.levels]
 
 
@@ -2231,9 +2295,9 @@ def optimize_pack_allocation(
         is_joint = system == "__joint_amulette_schriftsteine__"
         is_teamarbeit_roster = system == "__teamarbeit_roster__"
         if is_joint:
-            display_name = "Amulette + Schriftsteine (kombiniert)"
+            display_name = "Amulets + Script Stones (combined)"
         elif is_teamarbeit_roster:
-            display_name = "Teamarbeit (alle Einheiten)"
+            display_name = "Teamwork (all units)"
         else:
             display_name = system.display_name
 
@@ -2390,9 +2454,9 @@ def format_allocation_summary(
         lines.append("")
     lines.append("Selected system upgrades:")
     for summary in summaries.values():
-        if summary.system_name == "Teamarbeit":
+        if summary.system_name in ("Teamarbeit", "Teamwork"):
             lines.append(
-                f"- {summary.system_name} (Step-Upgrades): speed gain {summary.speed_gained:.1f}"
+                f"- {summary.system_name} (step upgrades): speed gain {summary.speed_gained:.1f}"
             )
         else:
             lines.append(
@@ -2479,32 +2543,29 @@ EXCLUDED_SYSTEMS = frozenset({"geheimrollen", "geister", "schriftsteine"})
 
 
 def _get_system_gui_category(system_name: str) -> str:
-    """EN: Map a system to its GUI tab, or "" for systems that get no level input row.
-
-    DE: Ordnet ein System seiner Seite in der Oberfläche zu; "" bedeutet keine Eingabezeile.
-    """
+    """EN: Map a system to its GUI tab, or "" for systems that get no level input row."""
     if system_name == "amulette":
-        return "Amulette"
+        return "Amulets"
     if system_name in SCHRIFTSTEIN_SYSTEM_NAMES:
-        return "Schriftsteine"
+        return "Script Stones"
     if system_name.startswith("veredelung_"):
-        return "Veredelung"
+        return "Refine"
     if system_name.startswith("myoboku_"):
-        return "Myobokuberg"
+        return "Mt. Myoboku"
     if system_name.startswith("geist_"):
-        return "Geister"
+        return "Spirits"
     if system_name.startswith("geheimrolle_"):
-        return "Geheimrollen"
+        return "Secret Scrolls"
     return ""
 
 
 CATEGORY_HINTS: Dict[str, str] = {
-    "Amulette": "Das Amulett gibt einen prozentualen Bonus auf das gesamte Schriftsteine-Tempo.",
-    "Schriftsteine": "Fünf einzelne Schriftsteine, jeder mit eigenem Level (0 = noch nicht freigeschaltet).",
-    "Veredelung": "Fünf Ausrüstungsslots, jeder mit eigenem Veredelungslevel.",
-    "Myobokuberg": "Die fünf Trainingsarten des Myoboku-Bergs.",
-    "Geister": "Level pro Geist als Stufe auswählen.",
-    "Geheimrollen": "Level pro Geheimrolle (0 = nicht freigeschaltet).",
+    "Amulets": "The amulet gives a percentage bonus on total Script Stone tempo.",
+    "Script Stones": "Five individual Script Stones, each with its own level (0 = not unlocked yet).",
+    "Refine": "Five equipment slots, each with its own refine level.",
+    "Mt. Myoboku": "The five training tracks of Mt. Myoboku.",
+    "Spirits": "Pick the stage level for each spirit.",
+    "Secret Scrolls": "Level per Secret Scroll (0 = not unlocked).",
 }
 
 
@@ -2767,7 +2828,7 @@ def _prompt_custom_pack_dialog(
     DE: Dialog für Paketnamen und Belohnungsmengen je bekanntem Item.
     """
     dialog = tk.Toplevel(parent)
-    dialog.title("Paket anlegen")
+    dialog.title("Add pack")
     dialog.configure(bg=UI_BG)
     dialog.transient(parent)
     dialog.grab_set()
@@ -2777,7 +2838,7 @@ def _prompt_custom_pack_dialog(
 
     tk.Label(
         dialog,
-        text="Neues Paket",
+        text="New pack",
         bg=UI_BG,
         fg=UI_TEXT,
         font=UI_FONT_SECTION,
@@ -2785,7 +2846,7 @@ def _prompt_custom_pack_dialog(
     ).pack(fill=tk.X, padx=16, pady=(14, 4))
     tk.Label(
         dialog,
-        text="Name und Mengen der Belohnungen. 0 oder leer = nicht im Paket.",
+        text="Name and reward amounts. 0 or empty = not in this pack.",
         bg=UI_BG,
         fg=UI_MUTED,
         font=UI_FONT_SMALL,
@@ -2794,7 +2855,7 @@ def _prompt_custom_pack_dialog(
 
     name_row = tk.Frame(dialog, bg=UI_BG)
     name_row.pack(fill=tk.X, padx=16, pady=(0, 10))
-    tk.Label(name_row, text="Paketname", bg=UI_BG, fg=UI_MUTED, font=UI_FONT_LABEL, width=14, anchor="w").pack(side=tk.LEFT)
+    tk.Label(name_row, text="Pack name", bg=UI_BG, fg=UI_MUTED, font=UI_FONT_LABEL, width=14, anchor="w").pack(side=tk.LEFT)
     name_var = tk.StringVar()
     _make_entry(name_row, name_var, 36).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
@@ -2822,12 +2883,12 @@ def _prompt_custom_pack_dialog(
     def _save() -> None:
         pack_name = name_var.get().strip()
         if not pack_name:
-            _show_error("Bitte einen Paketnamen eingeben.")
+            _show_error("Please enter a pack name.")
             return
         blocked = {str(name) for name in (reserved_names or [])}
         blocked.update(power_pack_type_options.keys())
         if pack_name in blocked:
-            _show_error("Die Original-Pakete dürfen nicht überschrieben werden. Bitte einen neuen Namen wählen.")
+            _show_error("Original packs cannot be overwritten. Choose a new name.")
             return
         options: List[PackOption] = []
         for item_type, var in item_vars.items():
@@ -2837,24 +2898,24 @@ def _prompt_custom_pack_dialog(
             try:
                 count = int(raw)
             except ValueError:
-                _show_error(f"Ungültige Anzahl für {_item_display_name(item_type)}.")
+                _show_error(f"Invalid count for {_item_display_name(item_type)}.")
                 return
             if count < 0:
-                _show_error(f"Anzahl für {_item_display_name(item_type)} darf nicht negativ sein.")
+                _show_error(f"Count for {_item_display_name(item_type)} must not be negative.")
                 return
             if count == 0:
                 continue
             options.append(PackOption(pack_name, _pack_option_description(item_type, count), item_type, count))
         if not options:
-            _show_error("Mindestens eine Belohnung größer 0 eintragen.")
+            _show_error("Enter at least one reward greater than 0.")
             return
         result["value"] = (pack_name, options)
         dialog.destroy()
 
     buttons = tk.Frame(dialog, bg=UI_BG)
     buttons.pack(fill=tk.X, padx=16, pady=(0, 14))
-    _make_button(buttons, "Abbrechen", _cancel).pack(side=tk.RIGHT)
-    _make_button(buttons, "Speichern", _save, primary=True).pack(side=tk.RIGHT, padx=(0, 8))
+    _make_button(buttons, "Cancel", _cancel).pack(side=tk.RIGHT)
+    _make_button(buttons, "Save", _save, primary=True).pack(side=tk.RIGHT, padx=(0, 8))
 
     dialog.wait_window()
     return result["value"]
@@ -2895,7 +2956,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     region_var = tk.StringVar(
         value=region_names.get(
             _profile_region_id(profiles.get(active_profile.get(), {})),
-            region_names.get(DEFAULT_REGION_ID, "Europa"),
+            region_names.get(DEFAULT_REGION_ID, "Europe"),
         )
     )
 
@@ -2950,7 +3011,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         try:
             return _parse_teamarbeit_roster(teamarbeit_var.get())
         except ValueError as exc:
-            _show_error(f"Teamarbeit: {exc}")
+            _show_error(f"Teamwork: {exc}")
             raise
 
     def _persist_gui_settings() -> None:
@@ -3006,7 +3067,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         for item_type in item_vars:
             item_vars[item_type].set(str(p_data.get("item_inventory", {}).get(item_type, 0)))
         teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data)))
-        region_var.set(region_names.get(_profile_region_id(p_data), region_names.get(DEFAULT_REGION_ID, "Europa")))
+        region_var.set(region_names.get(_profile_region_id(p_data), region_names.get(DEFAULT_REGION_ID, "Europe")))
 
     def _new_profile():
         """EN: Ask for a name and add an empty profile (all levels 0).
@@ -3014,7 +3075,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         DE: Fragt nach einem Namen und legt ein leeres Profil an (alle Level 0).
         """
         _persist_gui_settings()
-        name = simpledialog.askstring("Neues Profil", "Name des neuen Profils:")
+        name = simpledialog.askstring("New profile", "Name of the new profile:")
         if name and name not in profiles:
             profiles[name] = {
                 "levels": {},
@@ -3034,11 +3095,11 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     header_left.pack(side=tk.LEFT, padx=20, pady=(14, 12))
     tk.Label(header_left, text="Tempo Optimizer", bg=UI_PANEL, fg=UI_TEXT, font=UI_FONT_TITLE, anchor="w").pack(anchor="w")
     tk.Label(
-        header_left, text="Naruto Online · Tempo-Planer (Pakete + Inventar)", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_SMALL, anchor="w"
+        header_left, text="Naruto Online · Tempo planner (packs + inventory)", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_SMALL, anchor="w"
     ).pack(anchor="w")
     tk.Label(
         header_left,
-        text="Regionen haben unterschiedliche Pakete und Tempo-Daten.",
+        text="Regions have different packs and tempo data.",
         bg=UI_PANEL,
         fg=UI_MUTED,
         font=UI_FONT_SMALL,
@@ -3060,13 +3121,13 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             return
         if messagebox is not None:
             ok = messagebox.askokcancel(
-                "Region wechseln",
-                "Jede Region hat andere Pakete und Tempo-Inhalte.\n"
-                "Amerika und Asien haben noch keine Daten — der Optimizer startet dort nicht.\n\n"
-                "Die Oberfläche wird neu geladen.",
+                "Switch region",
+                "Each region has different packs and tempo content.\n"
+                "Americas and Asia have no data yet — the optimizer will not run there.\n\n"
+                "The interface will reload.",
             )
             if not ok:
-                region_var.set(region_names.get(old_id, region_names.get(DEFAULT_REGION_ID, "Europa")))
+                region_var.set(region_names.get(old_id, region_names.get(DEFAULT_REGION_ID, "Europe")))
                 return
         _persist_gui_settings()
         prof_name = active_profile.get()
@@ -3087,7 +3148,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     )
     region_cb.pack(side=tk.LEFT, padx=(0, 16))
     region_cb.bind("<<ComboboxSelected>>", _on_region_change)
-    tk.Label(header_right, text="Profil", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL).pack(side=tk.LEFT, padx=(0, 8))
+    tk.Label(header_right, text="Profile", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL).pack(side=tk.LEFT, padx=(0, 8))
     profile_cb = ttk.Combobox(
         header_right,
         textvariable=active_profile,
@@ -3098,7 +3159,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     )
     profile_cb.pack(side=tk.LEFT, padx=(0, 8))
     profile_cb.bind("<<ComboboxSelected>>", _on_profile_change)
-    _make_button(header_right, "Neues Profil", _new_profile).pack(side=tk.LEFT)
+    _make_button(header_right, "New profile", _new_profile).pack(side=tk.LEFT)
 
     tk.Frame(root, bg=UI_ACCENT_BLUE, height=2).pack(fill=tk.X)
 
@@ -3115,7 +3176,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     nav_frame.pack(fill=tk.X)
     tk.Label(
         sidebar,
-        text=f"Region:\n{region_var.get()}\n\nTempo-Daten aus\ndbtempo.sql\n\nLogs in\n{LOG_DIR.name}/",
+        text=f"Region:\n{region_var.get()}\n\nTempo data from\ndbtempo.sql\n\nLogs in\n{LOG_DIR.name}/",
         bg=UI_SIDEBAR,
         fg="#5c718a",
         font=UI_FONT_SMALL,
@@ -3194,10 +3255,10 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         nav_items[name] = (strip, label)
         return page
 
-    category_order = ("Amulette", "Schriftsteine", "Teamarbeit", "Veredelung", "Myobokuberg", "Geister", "Geheimrollen")
+    category_order = ("Amulets", "Script Stones", "Teamwork", "Refine", "Mt. Myoboku", "Spirits", "Secret Scrolls")
     has_teamarbeit = any(s.name == "teamarbeit" for s in power_systems)
     visible_categories = tuple(
-        category for category in category_order if category != "Teamarbeit" or has_teamarbeit
+        category for category in category_order if category != "Teamwork" or has_teamarbeit
     )
     systems_by_category: Dict[str, List[PowerSystem]] = {category: [] for category in category_order}
     for system in power_systems:
@@ -3208,7 +3269,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             systems_by_category[category].append(system)
 
     geist_order = {name: index for index, (name, _display) in enumerate(RED_GEIST_SPIRITS)}
-    systems_by_category["Geister"].sort(key=lambda system: geist_order.get(system.name, 999))
+    systems_by_category["Spirits"].sort(key=lambda system: geist_order.get(system.name, 999))
 
     prof_data = profiles.get(active_profile.get(), {"levels": {}, "pack_inventory": {}})
 
@@ -3252,22 +3313,22 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         page = _add_page(category)
         card_body = _make_card(page, category, CATEGORY_HINTS.get(category, ""))
 
-        if category == "Teamarbeit":
+        if category == "Teamwork":
             teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(prof_data)))
             tk.Label(
                 card_body,
-                text="Mehrere Teamarbeit-Einheiten (Level + letzter abgeschlossener Step):",
+                text="Several Teamwork units (level + last completed step):",
                 bg=UI_PANEL, fg=UI_TEXT, font=UI_FONT_LABEL, anchor="w",
             ).pack(anchor="w", pady=(0, 8))
             teamarbeit_row = tk.Frame(card_body, bg=UI_PANEL)
             teamarbeit_row.pack(anchor="w", fill=tk.X)
             tk.Label(
-                teamarbeit_row, text="Einheiten", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL, anchor="w", width=12
+                teamarbeit_row, text="Units", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL, anchor="w", width=12
             ).pack(side=tk.LEFT)
             _make_entry(teamarbeit_row, teamarbeit_var, 44).pack(side=tk.LEFT)
             for note in (
-                "Format: level:step:anzahl  (z.B. \"1:0:2, 3:5:1\" = 2 Einheiten Level 1 Step 0, 1 Einheit Level 3 Step 5)",
-                "Tempo gibt es nur auf bestimmten Steps (z.B. L1 Step 4/9, L2 Step 5/10, …).",
+                "Format: level:step:count  (e.g. \"1:0:2, 3:5:1\" = 2 units at level 1 step 0, 1 unit at level 3 step 5)",
+                "Tempo only appears on certain steps (e.g. L1 step 4/9, L2 step 5/10, …).",
             ):
                 tk.Label(
                     card_body, text=note, bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_SMALL, anchor="w", justify=tk.LEFT
@@ -3283,17 +3344,17 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         for column in range(columns):
             host.grid_columnconfigure(column * 2 + 1, weight=1)
 
-    packs_page = _add_page("Pakete & Inventar")
+    packs_page = _add_page("Packs & Inventory")
     packs_body = _make_card(
         packs_page,
-        "Pakete der Region",
-        "Original-Pakete unverändert. Eigene Pakete nur als zusätzliche Arten. Leeres Feld = 0.",
+        "Region packs",
+        "Original packs stay unchanged. Custom packs are only extra types. Empty field = 0.",
     )
     pack_types = sorted(set(list(initial_pack_inventory.keys()) + list(pack_type_options.keys())))
     if not pack_types:
         tk.Label(
             packs_body,
-            text="Für diese Region liegen noch keine Paketdaten vor.",
+            text="No pack data for this region yet.",
             bg=UI_PANEL,
             fg=UI_MUTED,
             font=UI_FONT_SMALL,
@@ -3326,7 +3387,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         close_action["mode"] = "reload"
         root.destroy()
 
-    _make_button(packs_body, "Paket anlegen", _add_custom_pack_from_gui).grid(
+    _make_button(packs_body, "Add pack", _add_custom_pack_from_gui).grid(
         row=max(len(pack_types), 1), column=0, columnspan=2, sticky="w", pady=(10, 0)
     )
     packs_body.grid_columnconfigure(1, weight=1)
@@ -3334,14 +3395,14 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     item_types_for_gui = _get_relevant_item_types()
     items_body = _make_card(
         packs_page,
-        "Item-Inventar",
-        "Lose Items aus dem Inventar. Der Optimizer zieht sie zuerst ab, den Rest decken Pakete.",
+        "Item inventory",
+        "Loose items from inventory. The optimizer spends them first; packs cover the rest.",
     )
     items_host = _make_scrollable_area(items_body) if len(item_types_for_gui) > 12 else items_body
     if not item_types_for_gui:
         tk.Label(
             items_host,
-            text="Keine Item-Kosten geladen (Region ohne Tempo-Daten).",
+            text="No item costs loaded (region without tempo data).",
             bg=UI_PANEL,
             fg=UI_MUTED,
             font=UI_FONT_SMALL,
@@ -3362,14 +3423,14 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         _make_entry(items_host, var, 8).grid(row=item_row, column=1, sticky="w", pady=4)
     items_host.grid_columnconfigure(1, weight=1)
 
-    result_page = _add_page("Ergebnis")
+    result_page = _add_page("Result")
 
     stats_row = tk.Frame(result_page, bg=UI_BG)
     stats_row.pack(fill=tk.X, pady=(0, 12))
-    stat_gain = _make_stat_card(stats_row, "Tempo-Gewinn", accent=True)
-    stat_packs_total = _make_stat_card(stats_row, "Pakete verfügbar")
-    stat_packs_used = _make_stat_card(stats_row, "Pakete genutzt")
-    stat_systems = _make_stat_card(stats_row, "Systeme verbessert")
+    stat_gain = _make_stat_card(stats_row, "Tempo gain", accent=True)
+    stat_packs_total = _make_stat_card(stats_row, "Packs available")
+    stat_packs_used = _make_stat_card(stats_row, "Packs used")
+    stat_systems = _make_stat_card(stats_row, "Systems upgraded")
 
     result_body = _make_card(result_page, "Empfohlene Verteilung")
     output_box = scrolledtext.ScrolledText(
@@ -3419,10 +3480,10 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
     export_row = tk.Frame(result_body, bg=UI_PANEL)
     export_row.pack(fill=tk.X, pady=(10, 0))
-    btn_exp_md = _make_button(export_row, "Als Markdown exportieren", _export_md)
+    btn_exp_md = _make_button(export_row, "Export Markdown", _export_md)
     btn_exp_md.configure(state=tk.DISABLED)
     btn_exp_md.pack(side=tk.RIGHT)
-    btn_exp_txt = _make_button(export_row, "Als TXT exportieren", _export_txt)
+    btn_exp_txt = _make_button(export_row, "Export TXT", _export_txt)
     btn_exp_txt.configure(state=tk.DISABLED)
     btn_exp_txt.pack(side=tk.RIGHT, padx=(0, 8))
 
@@ -3434,7 +3495,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     footer_inner.pack(fill=tk.X, padx=20, pady=14)
     status_dot = tk.Label(footer_inner, text="●", bg=UI_PANEL, fg=UI_MUTED, font=(UI_FONT, 11))
     status_dot.pack(side=tk.LEFT, padx=(0, 8))
-    status_label = tk.Label(footer_inner, text="Bereit", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_BASE, anchor="w")
+    status_label = tk.Label(footer_inner, text="Ready", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_BASE, anchor="w")
     status_label.pack(side=tk.LEFT)
 
     def _set_status(text: str, color: str = UI_MUTED) -> None:
@@ -3473,7 +3534,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         )
         output_box.insert(
             tk.END,
-            "\n\nHinweis: Lose Inventar-Items werden zuerst verbraucht, danach Pakete der gewählten Region.",
+            "\n\nNote: Loose inventory items are spent first, then packs from the selected region.",
         )
         logger.info(
             "Result: tempo %.1f, %d packs used of %d, %d systems upgraded, inventory items %s",
@@ -3493,21 +3554,18 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         stat_packs_total.configure(text=str(total_packs))
         stat_packs_used.configure(text=str(sum(optimal_allocation.values())))
         stat_systems.configure(text=str(len(optimal_summaries)))
-        _set_status("Fertig", "#4cc38a")
+        _set_status("Done", "#4cc38a")
         optimize_button.config(state=tk.NORMAL)
         progress_bar.pack_forget()
         progress_bar.stop()
         btn_exp_md.config(state=tk.NORMAL)
         btn_exp_txt.config(state=tk.NORMAL)
-        _select_page("Ergebnis")
+        _select_page("Result")
 
     def _run_optimization() -> None:
-        """EN: Validate the inputs, then start the optimization in a background thread.
-
-        DE: Prüft die Eingaben und startet die Optimierung in einem Hintergrund-Thread.
-        """
+        """EN: Validate the inputs, then start the optimization in a background thread."""
         global current_levels, teamarbeit_roster
-        _set_status("Optimierung läuft …", UI_ACCENT)
+        _set_status("Optimizing…", UI_ACCENT)
         optimize_button.config(state=tk.DISABLED)
         btn_exp_md.config(state=tk.DISABLED)
         btn_exp_txt.config(state=tk.DISABLED)
@@ -3517,7 +3575,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             gui_teamarbeit_roster = _collect_teamarbeit_roster()
         except ValueError:
             logger.warning("Optimization aborted: invalid input values")
-            _set_status("Bitte ungültige Eingaben korrigieren.", "#e05561")
+            _set_status("Please fix invalid inputs.", "#e05561")
             optimize_button.config(state=tk.NORMAL)
             return
 
@@ -3525,7 +3583,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
         if not power_systems:
             logger.warning("Optimization aborted: no tempo data for this region")
-            _set_status("Für diese Region liegen noch keine Tempo-/Paketdaten vor.", "#e05561")
+            _set_status("No tempo/pack data for this region yet.", "#e05561")
             optimize_button.config(state=tk.NORMAL)
             return
 
@@ -3533,8 +3591,8 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             count > 0 for count in gui_item_inventory.values()
         ):
             logger.warning("Optimization aborted: no packs or items entered")
-            _select_page("Pakete & Inventar")
-            _set_status("Keine Pakete und keine Inventar-Items eingetragen.", "#e05561")
+            _select_page("Packs & Inventory")
+            _set_status("No packs and no inventory items entered.", "#e05561")
             optimize_button.config(state=tk.NORMAL)
             return
 
@@ -3544,7 +3602,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
         current_levels = gui_current_levels
         teamarbeit_roster = gui_teamarbeit_roster
 
-        _select_page("Ergebnis")
+        _select_page("Result")
         progress_bar.pack(fill=tk.X, side=tk.TOP, before=footer_inner)
         progress_bar.start(15)
 
@@ -3578,10 +3636,10 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
                     DE: Meldet den Fehler im Fenster und gibt den Button wieder frei.
                     """
                     output_box.delete("1.0", tk.END)
-                    output_box.insert(tk.END, f"Unerwarteter Fehler während der Optimierung:\n{exc}\n")
+                    output_box.insert(tk.END, f"Unexpected error during optimization:\n{exc}\n")
                     if messagebox is not None:
                         messagebox.showerror("Optimization error", str(exc))
-                    _set_status("Fehler", "#e05561")
+                    _set_status("Error", "#e05561")
                     optimize_button.config(state=tk.NORMAL)
                     progress_bar.pack_forget()
                     progress_bar.stop()
@@ -3602,10 +3660,10 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
         threading.Thread(target=worker, name="optimizer", daemon=True).start()
 
-    optimize_button = _make_button(footer_inner, "Optimieren", _run_optimization, primary=True)
+    optimize_button = _make_button(footer_inner, "Optimize", _run_optimization, primary=True)
     optimize_button.pack(side=tk.RIGHT)
 
-    _select_page(visible_categories[0] if visible_categories else "Pakete & Inventar")
+    _select_page(visible_categories[0] if visible_categories else "Packs & Inventory")
 
     def _on_close() -> None:
         """EN: Save the inputs before the window closes.
@@ -3751,11 +3809,15 @@ def main() -> None:
         loaded_packs = dict(power_pack_type_options)
         loaded_systems: List[PowerSystem] = []
         if args.use_mysql:
-            loaded_systems = _build_power_systems_from_mysql(mysql_config)
-            return loaded_systems, _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
+            loaded_systems = _localize_power_systems(_build_power_systems_from_mysql(mysql_config))
+            return loaded_systems, _localize_pack_options(
+                _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
+            )
         if args.use_csv:
-            loaded_systems = _build_power_systems()
-            return loaded_systems, _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
+            loaded_systems = _localize_power_systems(_build_power_systems())
+            return loaded_systems, _localize_pack_options(
+                _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
+            )
         if args.db:
             db_path = Path(args.db)
         else:
@@ -3766,12 +3828,16 @@ def main() -> None:
                 region_id,
                 _region_display_name(region_id),
             )
-            return [], _merge_pack_type_options({}, _load_custom_pack_definitions())
+            return [], _localize_pack_options(
+                _merge_pack_type_options({}, _load_custom_pack_definitions())
+            )
         loaded_systems, region_packs = _load_from_sqlite(db_path)
         if region_packs:
             loaded_packs = region_packs
-        loaded_packs = _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
-        return loaded_systems, loaded_packs
+        loaded_packs = _localize_pack_options(
+            _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
+        )
+        return _localize_power_systems(loaded_systems), loaded_packs
 
     settings_data = _load_user_settings()
     profiles = settings_data.get("profiles", {})

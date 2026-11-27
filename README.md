@@ -1,25 +1,25 @@
 # Tempo Calculator (Naruto Online)
 
-Lokaler Optimizer für Kampfkraft-Pakete, weiteres Paket-Inventar und lose Items. Keine Online-Anbindung, keine Telemetrie.
+Local optimizer for Combat Power packs, other pack inventory, and loose items. No online connection, no telemetry.
 
 ![GUI](docs/screenshot.png)
 
-## Regionen
+## Regions
 
-Jede Region hat **andere Pakete und Tempo-Daten**. Aktuell ist nur **Europa** befüllt (`dbtempo.sql`). Amerika und Asien sind Platzhalter: Umschalten geht, der Optimizer startet dort erst, wenn Daten liegen.
+Each region has **different packs and tempo data**. Only **Europe** is filled in right now (`dbtempo.sql`). Americas and Asia are placeholders: you can switch to them, but the optimizer only runs there once data exists.
 
-Die Region wird pro Profil gespeichert (Combobox in der Kopfzeile). Register: `regions.json`.
+The region is stored per profile (combobox in the header). Registry: `regions.json`.
 
-## Inventar
+## Inventory
 
-Unter **Pakete & Inventar**:
+Under **Packs & Inventory**:
 
-- alle Paketarten der gewählten Region (nicht nur Kampfkraft-Pakete)
-- lose Items (Fragmente, Flaschen, Verträge, …)
+- every pack type for the selected region (not only Combat Power packs)
+- loose items (fragments, bottles, contracts, …)
 
-Der Optimizer verbraucht zuerst das Item-Inventar, den Rest decken Pakete. Das Ergebnis listet beides getrennt.
+The optimizer spends loose item inventory first; packs cover the rest. The result lists both separately.
 
-Eigene Paketarten speichert `custom_packs.json`. Die Original-Kampfkraft-Pakete und ihre Belohnungen bleiben unverändert; neue Pakete kommen nur als zusätzliche Arten dazu. In der GUI: **Pakete & Inventar** → *Paket anlegen*. Per Konsole:
+Custom pack types are stored in `custom_packs.json`. Original Combat Power packs and their rewards stay unchanged; new packs are only added as extra types. In the GUI: **Packs & Inventory** → *Add pack*. From the console:
 
 ```bat
 python power_pack_optimizer.py --list-items
@@ -29,17 +29,17 @@ python power_pack_optimizer.py --list-packs
 python power_pack_optimizer.py --no-gui --pack "Kampfkraft Paket=400" --pack "Kampfkraft Paket 3=10"
 ```
 
-## Für Spieler (ohne Python)
+## For players (no Python)
 
-1. Den Ordner `dist\TempoCalculator\` als ZIP weitergeben (nicht nur die `.exe`).
-2. `TempoCalculator.exe` starten.
-3. Windows SmartScreen kann warnen, weil die Datei nicht digital signiert ist. Bei einer Datei von dir: *Weitere Informationen* → *Trotzdem ausführen*.
+1. Share the whole `dist\TempoCalculator\` folder as a ZIP (not only the `.exe`).
+2. Start `TempoCalculator.exe`.
+3. Windows SmartScreen may warn because the file is not digitally signed. For a build from you: *More info* → *Run anyway*.
 
-Profile werden als `user_settings.json` neben der `.exe` gespeichert, Logs im Ordner `logs`.
+Profiles are saved as `user_settings.json` next to the `.exe`; logs go in the `logs` folder.
 
-## Für Entwickler (mit Python)
+## For developers (with Python)
 
-Python 3.13+ von [python.org](https://www.python.org/downloads/) (Haken *Add python.exe to PATH*). Extra-Pakete sind für den Normalbetrieb nicht nötig. `mysql-connector-python` nur bei `--use-mysql`.
+Python 3.13+ from [python.org](https://www.python.org/downloads/) (check *Add python.exe to PATH*). Extra packages are not needed for normal use. `mysql-connector-python` only for `--use-mysql`.
 
 GUI:
 
@@ -47,47 +47,47 @@ GUI:
 run_optimizer.bat
 ```
 
-oder:
+or:
 
 ```bat
 python power_pack_optimizer.py --gui
 ```
 
-CLI-Beispiel (Paketanzahl):
+CLI example (pack counts):
 
 ```bat
 python power_pack_optimizer.py --kraft1 400 --kraft2 0
 ```
 
-Region erzwingen: `--region eu` (oder `na` / `asia`).
+Force a region: `--region eu` (or `na` / `asia`).
 
-Datenquelle ist standardmäßig der Dump der Region. Alternativen:
+The default data source is the region’s dump. Alternatives:
 
-- `--use-csv` — CSVs unter `Tempo Systeme`
-- `--use-mysql` — lokale MySQL-Datenbank (Passwort nicht in die Kommandozeile schreiben)
-- `--db pfad.sql` — expliziter Dump
+- `--use-csv` — CSVs under `Tempo Systeme`
+- `--use-mysql` — local MySQL database (do not put the password on the command line)
+- `--db path.sql` — explicit dump
 
-## Windows-EXE neu bauen
+## Rebuild the Windows EXE
 
-Auf einem Rechner mit Python:
+On a machine with Python:
 
 ```bat
 build_exe.bat
 ```
 
-Ergebnis: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (Runtime und Spieldaten). Diesen kompletten Ordner verteilen.
+Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and game data). Distribute that whole folder.
 
-## Projektinhalt
+## Project layout
 
-| Datei / Ordner | Rolle |
+| File / folder | Role |
 |---|---|
 | `power_pack_optimizer.py` | Optimizer + GUI |
-| `regions.json` | Regionen-Register |
-| `dbtempo.sql` | Tempo- und Paketdaten (Europa) |
-| `Tempo Systeme/` | CSV-Quellen |
-| `generate_tempo_sql.py` | SQL-Dump aus CSVs erzeugen |
-| `fix_geheimrollen_costs.py` | Einmalige Korrektur der Geheimrollen-Kosten |
-| `user_settings.json` | Persönliche Profile (nicht im Git) |
-| `custom_packs.json` | Selbst angelegte Paketarten (nicht im Git) |
+| `regions.json` | Region registry |
+| `dbtempo.sql` | Tempo and pack data (Europe) |
+| `Tempo Systeme/` | CSV sources |
+| `generate_tempo_sql.py` | Build SQL dump from CSVs |
+| `fix_geheimrollen_costs.py` | One-off Secret Scroll cost fix |
+| `user_settings.json` | Personal profiles (not in Git) |
+| `custom_packs.json` | User-defined pack types (not in Git) |
 
-Lizenz: MIT, siehe `LICENSE`.
+License: MIT, see `LICENSE`.
