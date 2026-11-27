@@ -1,0 +1,74 @@
+[project]
+name = "tempo-calculator-no"
+version = "1.1.1"
+description = "Local Naruto Online tempo pack optimizer"
+readme = "README.md"
+requires-python = ">=3.13"
+license = { text = "MIT" }
+authors = [{ name = "RageX-CMD" }]
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4,<9",
+    "ruff>=0.9.0,<1",
+    "mypy>=1.14.0,<2",
+    "pyinstaller>=6.11.0,<7",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+src = [".", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
+ignore = [
+    "PLR0913",  # too many arguments (optimizer/GUI)
+    "PLR0912",  # too many branches
+    "PLR0915",  # too many statements
+    "PLR2004",  # magic value comparisons
+    "PLR0911",  # too many return statements
+    "PLC0415",  # import not at top (lazy GUI / optional deps)
+    "E501",     # line length handled as soft; keep existing long docstrings
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR2004", "S101"]
+# Data tooling rewritten in Phase 1; ignore style noise until then.
+"generate_tempo_sql.py" = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
+"fix_geheimrollen_costs.py" = ["E", "F", "W", "B", "UP", "SIM", "RUF", "PL"]
+# Monolith cleaned in Phases 1–2; keep CI green without a mass rewrite here.
+"power_pack_optimizer.py" = [
+    "E", "F", "W", "B", "UP", "SIM", "RUF", "PL",
+]
+
+[tool.mypy]
+python_version = "3.13"
+warn_return_any = false
+warn_unused_ignores = false
+ignore_missing_imports = true
+check_untyped_defs = false
+files = ["power_pack_optimizer.py", "generate_tempo_sql.py", "tests"]
+# Current monolith has many historical typing issues; Phase 2 tightens this.
+allow_untyped_defs = true
+disable_error_code = [
+    "var-annotated",
+    "assignment",
+    "arg-type",
+    "return-value",
+    "union-attr",
+    "attr-defined",
+    "operator",
+    "index",
+    "call-overload",
+    "misc",
+    "list-item",
+    "no-any-return",
+    "unused-ignore",
+]
