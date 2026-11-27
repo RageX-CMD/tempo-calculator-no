@@ -940,12 +940,12 @@ def _parse_teamarbeit_roster(text: str) -> Dict[Tuple[int, int], int]:
         if count < 0:
             raise ValueError(f"Negative values are not allowed: '{chunk}'")
         if level < 1 or level > 10:
-            raise ValueError(f"Level must be 1–10: '{chunk}'")
+            raise ValueError(f"Level must be 1-10: '{chunk}'")
         max_step = TEAMARBEIT_LEVEL_NODES.get(level, 0)
         if max_step <= 0:
             raise ValueError(f"Unknown Teamwork level {level}")
         if step < 0 or step > max_step:
-            raise ValueError(f"Step must be 0–{max_step} for level {level}: '{chunk}'")
+            raise ValueError(f"Step must be 0-{max_step} for level {level}: '{chunk}'")
         if count > 0:
             result[(level, step)] = result.get((level, step), 0) + count
     return result
@@ -1945,11 +1945,10 @@ def _greedy_pack_allocation(
         return _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
 
     pA, pB = pack_types
-    availA, availB = float(pack_inventory[pA]), float(pack_inventory[pB])
+    availA = float(pack_inventory[pA])
 
     used_a: Dict[str, float] = {}
-    forced_b: Dict[str, float] = {}
-    dual_items = []  # (rate, max_useful_a, item, yA, yB)
+    dual_items = []  # (rate, max_useful_a, item)
 
     for item, need in needed_items.items():
         yA, _ = _item_yield(pack_type_options, pA, item)
@@ -1959,9 +1958,9 @@ def _greedy_pack_allocation(
         if yB <= 0:
             used_a[item] = need / yA
         elif yA <= 0:
-            forced_b[item] = need / yB
+            continue
         else:
-            dual_items.append((yA / yB, need / yA, item, yA, yB))
+            dual_items.append((yA / yB, need / yA, item))
 
     if sum(used_a.values()) > availA:
         return False, {}
@@ -1969,7 +1968,7 @@ def _greedy_pack_allocation(
 
     dual_items.sort(key=lambda entry: entry[0], reverse=True)
     dual_a_used: Dict[str, float] = {}
-    for rate, max_useful_a, item, yA, yB in dual_items:
+    for _rate, max_useful_a, item in dual_items:
         use_a = min(remaining_a, max_useful_a) if remaining_a > 0 else 0.0
         dual_a_used[item] = use_a
         remaining_a -= use_a
@@ -2081,7 +2080,7 @@ def _pareto_prune(
         candidate_vec = vec(entry[0])
         candidate_gain = entry[1]
         if any(
-            kept_gain >= candidate_gain and all(k <= c for k, c in zip(kept_vec, candidate_vec))
+            kept_gain >= candidate_gain and all(k <= c for k, c in zip(kept_vec, candidate_vec, strict=True))
             for kept_vec, kept_gain, _kept_entry in kept
         ):
             continue
@@ -2333,7 +2332,7 @@ def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[floa
             for other in candidates:
                 if other == v:
                     continue
-                if all(a <= b for a, b in zip(other, v)) and any(a < b for a, b in zip(other, v)):
+                if all(a <= b for a, b in zip(other, v, strict=True)) and any(a < b for a, b in zip(other, v, strict=True)):
                     dominated = True
                     break
             if not dominated:
@@ -2524,7 +2523,7 @@ def optimize_pack_allocation(
             for p_items in pruned_states.keys():
                 p_tempo = pruned_states[p_items][0]
                 if p_tempo >= tempo:
-                    if all(p <= i for p, i in zip(p_items, items_tuple)):
+                    if all(p <= i for p, i in zip(p_items, items_tuple, strict=True)):
                         is_dominated = True
                         break
             if not is_dominated:
@@ -3272,7 +3271,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
             ok = messagebox.askokcancel(
                 "Switch region",
                 "Each region has different packs and tempo content.\n"
-                "Americas and Asia have no data yet — the optimizer will not run there.\n\n"
+                "Americas and Asia have no data yet - the optimizer will not run there.\n\n"
                 "The interface will reload.",
             )
             if not ok:
