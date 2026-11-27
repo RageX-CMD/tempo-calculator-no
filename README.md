@@ -19,7 +19,7 @@ Unter **Pakete & Inventar**:
 
 Der Optimizer verbraucht zuerst das Item-Inventar, den Rest decken Pakete. Das Ergebnis listet beides getrennt.
 
-Eigene Paketarten (Name + Belohnungen) speichert `custom_packs.json` neben dem Programm. In der GUI: **Pakete & Inventar** → *Paket anlegen*. Per Konsole:
+Eigene Paketarten speichert `custom_packs.json`. Die Original-Kampfkraft-Pakete und ihre Belohnungen bleiben unverändert; neue Pakete kommen nur als zusätzliche Arten dazu. In der GUI: **Pakete & Inventar** → *Paket anlegen*. Per Konsole:
 
 ```bat
 python power_pack_optimizer.py --list-items

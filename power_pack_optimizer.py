@@ -495,12 +495,18 @@ def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
 def _merge_pack_type_options(
     base: Dict[str, List[PackOption]], extra: Dict[str, List[PackOption]]
 ) -> Dict[str, List[PackOption]]:
-    """EN: Copy built-in packs and overlay custom ones (same name replaces the built-in pack).
+    """EN: Add custom pack types. Names that already exist keep the original rewards.
 
-    DE: Kopiert die eingebauten Pakete und legt eigene darüber (gleicher Name ersetzt).
+    DE: Fügt eigene Paketarten hinzu. Namen, die schon existieren, behalten die Originalbelohnungen.
     """
     merged = {name: list(options) for name, options in base.items()}
     for name, options in extra.items():
+        if name in merged:
+            logger.warning(
+                "Custom pack '%s' ignored because that name already has original rewards.",
+                name,
+            )
+            continue
         merged[name] = list(options)
     return merged
 
@@ -556,6 +562,10 @@ def _upsert_custom_pack(pack_name: str, options: List[PackOption]) -> None:
     """
     if not pack_name.strip():
         raise ValueError("Paketname fehlt.")
+    if pack_name.strip() in power_pack_type_options:
+        raise ValueError(
+            "Die Original-Pakete dürfen nicht überschrieben werden. Bitte einen neuen Namen wählen."
+        )
     if not options:
         raise ValueError("Paket braucht mindestens eine Belohnung.")
     custom = _load_custom_pack_definitions()
@@ -1454,6 +1464,111 @@ def _get_relevant_item_types() -> List[str]:
     return sorted(item_types)
 
 
+def _usable_pack_inventory(
+    pack_inventory: Dict[str, int],
+    pack_type_options: Dict[str, List[PackOption]],
+) -> Dict[str, int]:
+    """EN: Keep only pack types that have a positive count and known rewards.
+
+    Zero-count extra packs must not change the optimizer (the 1-/2-pack solver is exact;
+    the old >2-pack fallback was wrong).
+
+    DE: Behält nur Paketarten mit Stückzahl > 0 und bekannten Belohnungen.
+
+    Extra-Pakete mit 0 Stück dürfen den Optimizer nicht umschalten (1-/2-Paket-Lösung ist
+    exakt; der alte Fallback für mehr als zwei Arten war falsch).
+    """
+    usable: Dict[str, int] = {}
+    for ptype, count in pack_inventory.items():
+        try:
+            n = int(count)
+        except (TypeError, ValueError):
+            continue
+        if n <= 0 or not pack_type_options.get(ptype):
+            continue
+        usable[str(ptype)] = n
+    return usable
+
+
+def _cover_many_pack_types(
+    items_needed: Dict[str, float],
+    pack_inventory: Dict[str, int],
+    pack_type_options: Dict[str, List[PackOption]],
+    integer: bool,
+) -> Tuple[bool, Dict[Tuple[str, str], int]]:
+    """EN: Cover item demand with 3+ pack types by exclusive items first, then tightest source.
+
+    DE: Deckt den Itembedarf mit 3+ Paketarten: zuerst exklusive Items, dann die knappste Quelle.
+    """
+    need = dict(_pack_relevant_items_needed(items_needed))
+    stock = {ptype: float(count) for ptype, count in pack_inventory.items()}
+    allocation: Dict[Tuple[str, str], int] = {}
+
+    def sources_for(item: str) -> List[Tuple[str, float, str, float]]:
+        found: List[Tuple[str, float, str, float]] = []
+        for ptype, avail in stock.items():
+            if avail <= 1e-12:
+                continue
+            y, desc = _item_yield(pack_type_options, ptype, item)
+            if y > 0:
+                found.append((ptype, float(y), desc, avail))
+        return found
+
+    def spend(ptype: str, desc: str, packs: float, item: str, y: float) -> None:
+        if packs <= 0:
+            return
+        stock[ptype] = stock.get(ptype, 0.0) - packs
+        remaining = need.get(item, 0.0) - packs * y
+        if remaining <= 1e-9:
+            need.pop(item, None)
+        else:
+            need[item] = remaining
+        if integer:
+            whole = int(round(packs))
+            if whole > 0:
+                allocation[(ptype, desc)] = allocation.get((ptype, desc), 0) + whole
+
+    steps = 0
+    while need:
+        steps += 1
+        if steps > 800:
+            return False, {}
+        exclusive: List[Tuple[str, float, Tuple[str, float, str, float]]] = []
+        multi: List[Tuple[str, float, List[Tuple[str, float, str, float]]]] = []
+        for item, amount in list(need.items()):
+            srcs = sources_for(item)
+            if not srcs:
+                return False, {}
+            if len(srcs) == 1:
+                exclusive.append((item, amount, srcs[0]))
+            else:
+                multi.append((item, amount, srcs))
+        if exclusive:
+            for item, amount, (ptype, y, desc, avail) in exclusive:
+                packs = math.ceil(amount / y - 1e-12) if integer else (amount / y)
+                if packs > avail + 1e-9:
+                    return False, {}
+                spend(ptype, desc, packs, item, y)
+            continue
+        ranked = []
+        for item, amount, srcs in multi:
+            srcs_sorted = sorted(srcs, key=lambda entry: entry[1], reverse=True)
+            ptype, y, desc, avail = srcs_sorted[0]
+            slack = (avail * y) / amount if amount else 0.0
+            ranked.append((len(srcs_sorted), slack, item, amount, srcs_sorted[0]))
+        ranked.sort(key=lambda row: (row[0], row[1]))
+        _n_src, _slack, item, amount, (ptype, y, desc, avail) = ranked[0]
+        packs = math.ceil(amount / y - 1e-12) if integer else (amount / y)
+        packs = min(packs, avail)
+        if packs <= 1e-12:
+            return False, {}
+        spend(ptype, desc, packs, item, y)
+
+    if integer and any(left < -1e-6 for left in stock.values()):
+        return False, {}
+    return True, {key: value for key, value in allocation.items() if value > 0}
+
+
 def _item_yield(pack_type_options: Dict[str, List[PackOption]], ptype: str, item: str) -> Tuple[float, str]:
     """EN: Return (yield_count, description) for a given pack type + item, or (0, '') if none.
 
@@ -1505,6 +1620,7 @@ def _check_feasible_fast(
     einen Vorrat teilen). Bei den hier üblichen Größenordnungen ist das
     vernachlässigbar - und um Größenordnungen schneller als eine exakte Suche.
     """
+    pack_inventory = _usable_pack_inventory(pack_inventory, pack_type_options)
     pack_types = list(pack_inventory.keys())
     needed_items = _pack_relevant_items_needed(items_needed)
     if not needed_items:
@@ -1524,16 +1640,9 @@ def _check_feasible_fast(
         return total_packs_needed <= avail - len(needed_items)
 
     if len(pack_types) != 2:
-        # Fallback for the (currently unused) case of >2 pack types: conservative
-        # per-item best-yield estimate, summed. Not exact, but avoids blowing up.
-        avail_total = sum(pack_inventory.values())
-        total_packs_needed = 0.0
-        for item, need in needed_items.items():
-            best_yield = max((_item_yield(pack_type_options, pt, item)[0] for pt in pack_types), default=0.0)
-            if best_yield <= 0:
-                return False
-            total_packs_needed += need / best_yield
-        return total_packs_needed <= avail_total
+        relaxed = {ptype: (count if count <= 1 else count - 1) for ptype, count in pack_inventory.items()}
+        ok, _ = _cover_many_pack_types(needed_items, relaxed, pack_type_options, integer=False)
+        return ok
 
     pA, pB = pack_types
     availA, availB = float(pack_inventory[pA]), float(pack_inventory[pB])
@@ -1603,6 +1712,7 @@ def _greedy_pack_allocation(
     überzieht. Gedacht für einen einmaligen Aufruf auf dem Endergebnis, nicht für die
     innere Schleife.
     """
+    pack_inventory = _usable_pack_inventory(pack_inventory, pack_type_options)
     pack_types = list(pack_inventory.keys())
     needed_items = _pack_relevant_items_needed(items_needed)
     allocation: Dict[Tuple[str, str], int] = {}
@@ -1627,26 +1737,7 @@ def _greedy_pack_allocation(
         return True, allocation
 
     if len(pack_types) != 2:
-        # Fall back to a straightforward per-item greedy across pools (not necessarily
-        # optimal, but correct and simple) - only ever exercised if pack types > 2.
-        remaining_inventory = dict(pack_inventory)
-        for item, need in needed_items.items():
-            remaining_need = need
-            for ptype in pack_types:
-                if remaining_need <= 0:
-                    break
-                y, desc = _item_yield(pack_type_options, ptype, item)
-                if y <= 0:
-                    continue
-                avail = remaining_inventory.get(ptype, 0)
-                use = min(avail, math.ceil(remaining_need / y))
-                if use > 0:
-                    allocation[(ptype, desc)] = allocation.get((ptype, desc), 0) + use
-                    remaining_inventory[ptype] -= use
-                    remaining_need -= use * y
-            if remaining_need > 0:
-                return False, {}
-        return True, allocation
+        return _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
 
     pA, pB = pack_types
     availA, availB = float(pack_inventory[pA]), float(pack_inventory[pB])
@@ -2080,6 +2171,7 @@ def optimize_pack_allocation(
     Rückgabe: (Paketaufteilung, gesamter Tempo-Gewinn, Ausbaustufen pro System).
     """
     run_started = time.monotonic()
+    pack_inventory = _usable_pack_inventory(pack_inventory, pack_type_options)
     stock = {k: int(v) for k, v in (item_inventory or {}).items() if int(v) > 0}
     logger.info("Starting optimization...")
     logger.debug("Pack inventory: %s", pack_inventory)
@@ -2667,7 +2759,9 @@ def _make_scrollable_area(parent: tk.Widget) -> tk.Frame:
     return inner
 
 
-def _prompt_custom_pack_dialog(parent: tk.Widget) -> Optional[Tuple[str, List[PackOption]]]:
+def _prompt_custom_pack_dialog(
+    parent: tk.Widget, reserved_names: Optional[Sequence[str]] = None
+) -> Optional[Tuple[str, List[PackOption]]]:
     """EN: Dialog to name a pack and enter reward counts per known item.
 
     DE: Dialog für Paketnamen und Belohnungsmengen je bekanntem Item.
@@ -2729,6 +2823,11 @@ def _prompt_custom_pack_dialog(parent: tk.Widget) -> Optional[Tuple[str, List[Pa
         pack_name = name_var.get().strip()
         if not pack_name:
             _show_error("Bitte einen Paketnamen eingeben.")
+            return
+        blocked = {str(name) for name in (reserved_names or [])}
+        blocked.update(power_pack_type_options.keys())
+        if pack_name in blocked:
+            _show_error("Die Original-Pakete dürfen nicht überschrieben werden. Bitte einen neuen Namen wählen.")
             return
         options: List[PackOption] = []
         for item_type, var in item_vars.items():
@@ -3188,7 +3287,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
     packs_body = _make_card(
         packs_page,
         "Pakete der Region",
-        "Paketarten der Region plus selbst angelegte Pakete (custom_packs.json). Leeres Feld = 0.",
+        "Original-Pakete unverändert. Eigene Pakete nur als zusätzliche Arten. Leeres Feld = 0.",
     )
     pack_types = sorted(set(list(initial_pack_inventory.keys()) + list(pack_type_options.keys())))
     if not pack_types:
@@ -3214,7 +3313,7 @@ def _build_gui(initial_pack_inventory: Dict[str, int], pack_type_options: Dict[s
 
         DE: Speichert eine selbst definierte Paketart und lädt neu, damit sie in der Liste steht.
         """
-        created = _prompt_custom_pack_dialog(root)
+        created = _prompt_custom_pack_dialog(root, reserved_names=list(pack_type_options.keys()))
         if not created:
             return
         pack_name, options = created
