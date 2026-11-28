@@ -84,6 +84,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     _apply_dark_theme(root)
 
     settings_data = _load_user_settings()
+    beam_var = tk.StringVar(value=str(settings_data.get("beam_width", 500)))
     active_profile = tk.StringVar(value=settings_data.get("active_profile", "Default"))
     profiles = settings_data.get("profiles", {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}})
     close_action = {"mode": "quit"}
@@ -177,6 +178,10 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                 "teamarbeit_roster": _serialize_teamarbeit_roster(roster),
                 "region": region_id,
             }
+            try:
+                settings_data["beam_width"] = max(1, int(str(beam_var.get()).strip() or "500"))
+            except ValueError:
+                settings_data["beam_width"] = 500
             settings_data["profiles"] = profiles
             settings_data["active_profile"] = prof_name
             _save_user_settings(settings_data)
@@ -567,6 +572,23 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         _make_entry(items_host, var, 8).grid(row=item_row, column=1, sticky="w", pady=4)
     items_host.grid_columnconfigure(1, weight=1)
 
+    advanced_body = _make_card(
+        packs_page,
+        "Advanced",
+        "Beam width limits how many intermediate states the optimizer keeps (higher = slower, sometimes better).",
+    )
+    tk.Label(
+        advanced_body,
+        text="Beam width",
+        bg=UI_PANEL,
+        fg=UI_MUTED,
+        font=UI_FONT_LABEL,
+        anchor="w",
+        width=36,
+    ).grid(row=0, column=0, sticky="w", padx=(2, 10), pady=5)
+    _make_entry(advanced_body, beam_var, 8).grid(row=0, column=1, sticky="w", pady=5)
+    advanced_body.grid_columnconfigure(1, weight=1)
+
     result_page = _add_page("Result")
 
     stats_row = tk.Frame(result_page, bg=UI_BG)
@@ -656,6 +678,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         optimal_gain: float,
         optimal_summaries: Dict[str, UpgradeSummary],
         inventory_used: Optional[Dict[str, float]] = None,
+        optimization_meta=None,
     ) -> None:
         """EN: Show the finished result: KPI tiles, text output, exports, status.
 
@@ -672,8 +695,13 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         output_box.insert(
             tk.END,
             format_allocation_summary(
-                optimal_allocation, optimal_summaries, optimal_gain,
-                "Optimal Pack Allocation", total_packs, inventory_used,
+                optimal_allocation,
+                optimal_summaries,
+                optimal_gain,
+                "Optimal Pack Allocation",
+                total_packs,
+                inventory_used,
+                optimization_meta=optimization_meta,
             ),
         )
         output_box.insert(
@@ -691,7 +719,13 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         logger.debug(
             "Result detail:\n%s",
             format_allocation_summary(
-                optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs, inventory_used
+                optimal_allocation,
+                optimal_summaries,
+                optimal_gain,
+                "Optimal Pack Allocation",
+                total_packs,
+                inventory_used,
+                optimization_meta=optimization_meta,
             ),
         )
         stat_gain.configure(text=f"{optimal_gain:.0f}")
@@ -739,6 +773,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                         msg["gain"],
                         msg["summaries"],
                         msg["inventory_used"],
+                        msg.get("optimization_meta"),
                     )
                     cancel_button.config(state=tk.DISABLED)
         except queue.Empty:
@@ -784,6 +819,10 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         logger.info("=" * 60)
         logger.info("Run requested from GUI (profile '%s')", active_profile.get())
 
+        try:
+            gui_beam = max(1, int(str(beam_var.get()).strip() or "500"))
+        except ValueError:
+            gui_beam = 500
         opt_input = OptimizerInput(
             systems=tuple(power_systems),
             current_levels=dict(gui_current_levels),
@@ -793,6 +832,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             item_inventory=dict(gui_item_inventory),
             teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
             teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
+            beam_width=gui_beam,
         )
 
         _select_page("Result")
@@ -805,10 +845,12 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                 result_queue.put({"kind": "progress", "text": msg})
 
             try:
-                optimal_allocation, optimal_gain, optimal_summaries, inventory_used = optimize_pack_allocation(
-                    optimizer_input=opt_input,
-                    progress_callback=update_progress,
-                    cancel_event=cancel_event,
+                optimal_allocation, optimal_gain, optimal_summaries, inventory_used, opt_meta = (
+                    optimize_pack_allocation(
+                        optimizer_input=opt_input,
+                        progress_callback=update_progress,
+                        cancel_event=cancel_event,
+                    )
                 )
             except Exception as exc:
                 logger.exception("Optimization failed")
@@ -831,6 +873,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                     "gain": optimal_gain,
                     "summaries": optimal_summaries,
                     "inventory_used": inventory_used,
+                    "optimization_meta": opt_meta,
                 }
             )
 

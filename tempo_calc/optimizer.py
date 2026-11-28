@@ -5,11 +5,19 @@ from collections.abc import Callable
 from threading import Event
 
 from tempo_calc.data import _get_relevant_item_types
-from tempo_calc.feasibility import _check_feasible_fast, _greedy_pack_allocation, _usable_pack_inventory
+from tempo_calc.feasibility import (
+    _check_feasible_fast,
+    _feasibility_uses_heuristic,
+    _greedy_pack_allocation,
+    _usable_pack_inventory,
+)
 from tempo_calc.items import _item_display_name
 from tempo_calc.models import (
+    MarginalUpgrade,
+    OptimizationMeta,
     OptimizerInput,
     PackOption,
+    PowerSystem,
     SystemStep,
     TeamarbeitRosterStep,
     UpgradeSummary,
@@ -25,8 +33,21 @@ def _resolve_inp(
     *,
     optimizer_input: OptimizerInput | None,
     item_inventory: dict[str, int] | None,
+    beam_width: int | None,
 ) -> OptimizerInput:
     if optimizer_input is not None:
+        if beam_width is not None and optimizer_input.beam_width != beam_width:
+            return OptimizerInput(
+                systems=optimizer_input.systems,
+                current_levels=dict(optimizer_input.current_levels),
+                roster=dict(optimizer_input.roster),
+                pack_inventory=dict(optimizer_input.pack_inventory),
+                pack_options=optimizer_input.pack_options,
+                item_inventory=dict(optimizer_input.item_inventory),
+                teamarbeit_costs=dict(optimizer_input.teamarbeit_costs),
+                teamarbeit_level_config=optimizer_input.teamarbeit_level_config,
+                beam_width=beam_width,
+            )
         return optimizer_input
     from tempo_calc.models import (
         TEAMARBEIT_COST_PER_NODE,
@@ -35,6 +56,7 @@ def _resolve_inp(
         power_systems,
         teamarbeit_roster,
     )
+
     if pack_inventory is None or pack_type_options is None:
         raise TypeError("pack_inventory and pack_type_options required when optimizer_input is omitted")
     return OptimizerInput(
@@ -46,7 +68,135 @@ def _resolve_inp(
         item_inventory=dict(item_inventory or {}),
         teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
         teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
+        beam_width=beam_width if beam_width is not None else 500,
     )
+
+
+def _estimate_min_packs(
+    items_tuple: tuple[float, ...],
+    stock_by_index: list[float],
+    max_yields: list[float],
+) -> float:
+    min_packs = 0.0
+    for i, val in enumerate(items_tuple):
+        remaining_val = val - stock_by_index[i]
+        if remaining_val > 0 and max_yields[i] > 0:
+            min_packs += remaining_val / max_yields[i]
+    return min_packs
+
+
+def _beam_prune(
+    new_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]],
+    beam_width: int,
+    stock_by_index: list[float],
+    max_yields: list[float],
+) -> tuple[dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]], bool]:
+    """Pareto-prune on (items, pack-cost); truncate by tempo with tempo/pack-equivalent tie-break."""
+    pack_cost: dict[tuple[float, ...], float] = {
+        key: _estimate_min_packs(key, stock_by_index, max_yields) for key in new_states
+    }
+
+    if len(new_states) > beam_width * 25:
+        prefilter = sorted(
+            new_states.keys(),
+            key=lambda k: (
+                new_states[k][0] / max(pack_cost[k], 1e-9),
+                new_states[k][0],
+            ),
+            reverse=True,
+        )[: beam_width * 25]
+        candidates = {k: new_states[k] for k in prefilter}
+    else:
+        candidates = new_states
+
+    survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
+    for items_tuple, payload in candidates.items():
+        tempo, _ = payload
+        cost = pack_cost[items_tuple]
+        dominated = False
+        for kept_items, (kept_tempo, _) in survivors.items():
+            kept_cost = pack_cost[kept_items]
+            if kept_tempo + 1e-9 < tempo:
+                continue
+            if kept_cost > cost + 1e-9:
+                continue
+            if all(p <= i + 1e-9 for p, i in zip(kept_items, items_tuple, strict=True)):
+                dominated = True
+                break
+        if dominated:
+            continue
+        stale = [
+            k
+            for k, (kt, _) in survivors.items()
+            if tempo + 1e-9 >= kt
+            and cost <= pack_cost[k] + 1e-9
+            and all(i <= p + 1e-9 for p, i in zip(items_tuple, k, strict=True))
+        ]
+        for k in stale:
+            del survivors[k]
+        survivors[items_tuple] = payload
+
+    ranked = sorted(
+        survivors.keys(),
+        key=lambda k: (
+            survivors[k][0],
+            survivors[k][0] / max(pack_cost[k], 1e-9),
+        ),
+        reverse=True,
+    )
+    truncated = len(ranked) > beam_width
+    keep = ranked[:beam_width]
+    return {k: survivors[k] for k in keep}, truncated
+
+
+def _systems_by_key(systems: tuple[PowerSystem, ...]) -> dict[str, PowerSystem]:
+    return {s.name: s for s in systems}
+
+
+def _approx_packs_for_cost(
+    cost: dict[str, float],
+    max_yields: dict[str, float],
+) -> float:
+    total = 0.0
+    for item, need in cost.items():
+        y = max_yields.get(item, 0.0)
+        if y > 0 and need > 0:
+            total += need / y
+    return total
+
+
+def _compute_marginal_upgrades(
+    inp: OptimizerInput,
+    summaries: dict[str, UpgradeSummary],
+    max_yields: dict[str, float],
+) -> tuple[MarginalUpgrade, ...]:
+    by_key = _systems_by_key(inp.systems)
+    hints: list[MarginalUpgrade] = []
+    for key, summary in summaries.items():
+        system = by_key.get(key)
+        if system is None or not system.levels:
+            continue
+        next_level = summary.end_level + 1
+        req = next((lvl for lvl in system.levels if lvl.level == next_level), None)
+        if req is None or req.speed_gain <= 0:
+            continue
+        best_cost: dict[str, float] | None = None
+        for opt in req.cost_options:
+            if not best_cost or sum(opt.values()) < sum(best_cost.values()):
+                best_cost = opt
+        if not best_cost:
+            continue
+        approx = _approx_packs_for_cost(best_cost, max_yields)
+        hints.append(
+            MarginalUpgrade(
+                system_key=key,
+                display_name=system.display_name,
+                next_gain=req.speed_gain,
+                approx_packs=approx,
+            )
+        )
+    hints.sort(key=lambda h: (h.next_gain / max(h.approx_packs, 1e-9), h.next_gain), reverse=True)
+    return tuple(hints)
 
 
 def optimize_pack_allocation(
@@ -57,13 +207,28 @@ def optimize_pack_allocation(
     *,
     optimizer_input: OptimizerInput | None = None,
     cancel_event: Event | None = None,
-) -> tuple[dict[tuple[str, str], int], float, dict[str, UpgradeSummary], dict[str, float]]:
+    beam_width: int | None = None,
+) -> tuple[
+    dict[tuple[str, str], int],
+    float,
+    dict[str, UpgradeSummary],
+    dict[str, float],
+    OptimizationMeta,
+]:
     """Find the pack allocation that yields the most tempo, using a beam search."""
-    inp = _resolve_inp(pack_inventory, pack_type_options, optimizer_input=optimizer_input, item_inventory=item_inventory)
-    run_started = time.monotonic()
+    inp = _resolve_inp(
+        pack_inventory,
+        pack_type_options,
+        optimizer_input=optimizer_input,
+        item_inventory=item_inventory,
+        beam_width=beam_width,
+    )
+    beam = max(1, int(inp.beam_width))
+    run_started = time.perf_counter()
     pack_inventory_eff = _usable_pack_inventory(inp.pack_inventory, inp.pack_options)
     stock = {k: int(v) for k, v in inp.item_inventory.items() if int(v) > 0}
     systems = list(inp.systems)
+    feasibility_heuristic = _feasibility_uses_heuristic(pack_inventory_eff, inp.pack_options)
 
     logger.info("Starting optimization...")
     logger.debug("Pack inventory: %s", pack_inventory_eff)
@@ -73,12 +238,21 @@ def optimize_pack_allocation(
         {k: v for k, v in sorted(inp.current_levels.items()) if v},
     )
     logger.debug("Teamarbeit roster: %s", inp.roster)
+    logger.debug("Beam width: %d", beam)
 
     item_types = _get_relevant_item_types(systems)
+    empty_meta = OptimizationMeta(
+        optimality_label="no solution",
+        beam_width=beam,
+        beam_truncated=False,
+        feasibility_heuristic=feasibility_heuristic,
+        elapsed_seconds=0.0,
+    )
     if not item_types:
         logger.warning("No tempo-relevant item types found - nothing to optimize.")
-        return {}, 0.0, {}, {}
+        return {}, 0.0, {}, {}, empty_meta
 
+    item_index = {item: i for i, item in enumerate(item_types)}
     initial_items = tuple(0.0 for _ in item_types)
     states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {initial_items: (0.0, {})}
     memo_satisfiable: dict[tuple[float, ...], bool] = {}
@@ -86,6 +260,7 @@ def optimize_pack_allocation(
     total_packs = sum(pack_inventory_eff.values())
     stock_by_index = [float(stock.get(item, 0) or 0) for item in item_types]
     max_yields: list[float] = []
+    max_yields_by_name: dict[str, float] = {}
     for item in item_types:
         y = 0.0
         for ptype in pack_inventory_eff:
@@ -93,19 +268,33 @@ def optimize_pack_allocation(
                 if opt.item_type == item:
                     y = max(y, float(opt.item_count))
         max_yields.append(y)
+        max_yields_by_name[item] = y
 
     processing_list = build_processing_steps(systems)
     logger.debug("Item types (%d): %s", len(item_types), item_types)
     logger.debug("Processing order (%d steps)", len(processing_list))
 
     level_config = inp.teamarbeit_level_config
+    any_beam_truncation = False
 
     for step, proc_step in enumerate(processing_list, start=1):
         if cancel_event is not None and cancel_event.is_set():
             logger.info("Optimization cancelled by user")
-            return {}, 0.0, {}, {}
+            return (
+                {},
+                0.0,
+                {},
+                {},
+                OptimizationMeta(
+                    optimality_label="cancelled",
+                    beam_width=beam,
+                    beam_truncated=any_beam_truncation,
+                    feasibility_heuristic=feasibility_heuristic,
+                    elapsed_seconds=time.perf_counter() - run_started,
+                ),
+            )
 
-        step_started = time.monotonic()
+        step_started = time.perf_counter()
         display_name = proc_step.display_name
 
         if progress_callback:
@@ -124,18 +313,23 @@ def optimize_pack_allocation(
             teamarbeit_costs=inp.teamarbeit_costs,
             teamarbeit_level_config=level_config,
         )
+        sparse_targets: list[tuple[float, tuple[tuple[int, float], ...], UpgradeSummary | dict | None]] = []
+        for target_gain, target_cost, target_summary in targets:
+            sparse_cost = tuple(
+                (item_index[k], float(v)) for k, v in target_cost.items() if k in item_index and v
+            )
+            sparse_targets.append((target_gain, sparse_cost, target_summary))
 
-        logger.info("  Targets generated: %d", len(targets))
-        logger.debug("  Combinations to evaluate: %d", len(states) * len(targets))
+        logger.info("  Targets generated: %d", len(sparse_targets))
+        logger.debug("  Combinations to evaluate: %d", len(states) * len(sparse_targets))
 
         new_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
         is_teamarbeit = isinstance(proc_step, TeamarbeitRosterStep)
 
         for items_tuple, (tempo, summaries) in states.items():
-            for target_gain, target_cost, target_summary in targets:
+            for target_gain, sparse_cost, target_summary in sparse_targets:
                 new_items = list(items_tuple)
-                for k, v in target_cost.items():
-                    idx = item_types.index(k)
+                for idx, v in sparse_cost:
                     new_items[idx] += v
                 new_items_tuple = tuple(new_items)
 
@@ -174,28 +368,21 @@ def optimize_pack_allocation(
                         new_states[new_items_tuple] = (new_tempo, new_summaries)
 
         logger.info("  New states after combinations: %d", len(new_states))
-        pruned_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
-        sorted_items = sorted(new_states.keys(), key=lambda k: new_states[k][0], reverse=True)
-        for items_tuple in sorted_items:
-            tempo = new_states[items_tuple][0]
-            is_dominated = False
-            for p_items in pruned_states:
-                p_tempo = pruned_states[p_items][0]
-                if p_tempo >= tempo:
-                    if all(p <= i for p, i in zip(p_items, items_tuple, strict=True)):
-                        is_dominated = True
-                        break
-            if not is_dominated:
-                pruned_states[items_tuple] = new_states[items_tuple]
-            if len(pruned_states) > 500:
-                break
-
+        pruned_states, truncated = _beam_prune(new_states, beam, stock_by_index, max_yields)
+        any_beam_truncation = any_beam_truncation or truncated
         states = pruned_states
-        logger.info("  States after pruning: %d (%.2fs)", len(states), time.monotonic() - step_started)
+        logger.info("  States after pruning: %d (%.2fs)", len(states), time.perf_counter() - step_started)
 
+    elapsed = time.perf_counter() - run_started
     if not states:
         logger.warning("No feasible states left after processing all systems.")
-        return {}, 0.0, {}, {}
+        return {}, 0.0, {}, {}, OptimizationMeta(
+            optimality_label="no solution",
+            beam_width=beam,
+            beam_truncated=any_beam_truncation,
+            feasibility_heuristic=feasibility_heuristic,
+            elapsed_seconds=elapsed,
+        )
 
     best_items = max(states.keys(), key=lambda k: states[k][0])
     best_tempo, best_summaries = states[best_items]
@@ -213,8 +400,18 @@ def optimize_pack_allocation(
         )
         best_alloc = {}
 
-    logger.info("Optimization finished in %.2fs", time.monotonic() - run_started)
-    return best_alloc, best_tempo, best_summaries, inventory_used
+    optimality = "optimal (proven)" if not any_beam_truncation else f"best found (beam {beam})"
+    marginal = _compute_marginal_upgrades(inp, best_summaries, max_yields_by_name)
+    meta = OptimizationMeta(
+        optimality_label=optimality,
+        beam_width=beam,
+        beam_truncated=any_beam_truncation,
+        feasibility_heuristic=feasibility_heuristic,
+        elapsed_seconds=elapsed,
+        marginal_upgrades=marginal,
+    )
+    logger.info("Optimization finished in %.2fs (%s)", elapsed, optimality)
+    return best_alloc, best_tempo, best_summaries, inventory_used, meta
 
 
 def format_allocation_summary(
@@ -224,6 +421,7 @@ def format_allocation_summary(
     title: str,
     total_packs: int,
     inventory_used: dict[str, float] | None = None,
+    optimization_meta: OptimizationMeta | None = None,
 ) -> str:
     """Render the result as readable text: inventory, pack choices, upgrades."""
     lines: list[str] = []
@@ -231,6 +429,13 @@ def format_allocation_summary(
     lines.append("=" * len(title))
     lines.append(f"Total packs available: {total_packs}")
     lines.append(f"Total estimated speed gain: {total_speed_gain:.1f}")
+    if optimization_meta is not None:
+        lines.append(f"Optimizer: {optimization_meta.optimality_label}")
+        if optimization_meta.feasibility_heuristic:
+            lines.append(
+                "Warning: feasibility for 3+ pack types used a fast heuristic "
+                "(tiny instances are still checked exactly)."
+            )
     lines.append("")
     used_inv = {k: v for k, v in (inventory_used or {}).items() if v > 0}
     if not allocation and not used_inv:
@@ -258,4 +463,13 @@ def format_allocation_summary(
             )
         for item_type, used in summary.items_used.items():
             lines.append(f"   used {used:g} x {item_type}")
+    if optimization_meta and optimization_meta.marginal_upgrades:
+        lines.append("")
+        lines.append("Marginal value (approx. next upgrade tempo per pack-equivalent):")
+        for hint in optimization_meta.marginal_upgrades[:12]:
+            ratio = hint.next_gain / max(hint.approx_packs, 1e-9)
+            lines.append(
+                f"- {hint.display_name}: +{hint.next_gain:.1f} tempo "
+                f"(~{hint.approx_packs:.1f} pack-equiv., {ratio:.2f} tempo/pack)"
+            )
     return "\n".join(lines)

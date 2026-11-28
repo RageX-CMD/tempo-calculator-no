@@ -148,6 +148,13 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Also print the detailed debug output that always goes into the log file",
     )
+    parser.add_argument(
+        "--beam",
+        type=int,
+        default=500,
+        metavar="N",
+        help="Beam-search width (default 500; raise for deeper search)",
+    )
     return parser.parse_args()
 
 
@@ -346,8 +353,9 @@ def main() -> None:
             item_inventory=dict(item_inventory),
             teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
             teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
+            beam_width=max(1, int(args.beam)),
         )
-        optimal_allocation, optimal_gain, optimal_summaries, inventory_used = optimize_pack_allocation(
+        optimal_allocation, optimal_gain, optimal_summaries, inventory_used, opt_meta = optimize_pack_allocation(
             optimizer_input=opt_in,
         )
     except Exception:
@@ -355,7 +363,13 @@ def main() -> None:
         raise
     logger.info(
         format_allocation_summary(
-            optimal_allocation, optimal_summaries, optimal_gain, "Optimal Pack Allocation", total_packs, inventory_used
+            optimal_allocation,
+            optimal_summaries,
+            optimal_gain,
+            "Optimal Pack Allocation",
+            total_packs,
+            inventory_used,
+            optimization_meta=opt_meta,
         )
     )
     logger.info("")
