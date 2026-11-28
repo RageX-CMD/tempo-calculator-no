@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import power_pack_optimizer as opt
+from tests.verify_against_sql import verify_against_raw_sql
 from tests.verify_solution import verify_solution
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -134,7 +135,7 @@ def _serialize(alloc, tempo, summaries, inv_used):
 
 
 @pytest.mark.parametrize("case", GOLDEN["cases"], ids=[c["id"] for c in GOLDEN["cases"]])
-def test_golden_scenario(case, eu_optimizer):
+def test_golden_scenario(case, eu_optimizer, db_path):
     systems, packs, _zero, make_input = eu_optimizer
     spec = CASE_INPUTS[case["id"]]
     levels = _levels_for(spec["levels"], systems)
@@ -170,6 +171,14 @@ def test_golden_scenario(case, eu_optimizer):
     # Compare end levels / gains without requiring identical key order beyond JSON load
     assert got["summaries"] == case["summaries"]
     verify_solution(
+        opt_in,
+        allocation=alloc,
+        total_tempo=tempo,
+        summaries=summaries,
+        inventory_used=inv_used,
+    )
+    verify_against_raw_sql(
+        db_path,
         opt_in,
         allocation=alloc,
         total_tempo=tempo,

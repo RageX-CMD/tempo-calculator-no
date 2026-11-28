@@ -33,16 +33,6 @@ def _apply_item_inventory(
     return remaining, consumed
 
 
-def _uses_combined_requirements(system_name: str) -> bool:
-    """Match tempo_calc.data._build_cost_options_for_level combined-system rule."""
-    return (
-        system_name == "geister"
-        or system_name.startswith("geist_")
-        or system_name == "geheimrollen"
-        or system_name.startswith("geheimrolle_")
-    )
-
-
 def _levels_upgraded(system: PowerSystem, start_level: int, end_level: int) -> list:
     return [req for req in system.levels if start_level < req.level <= end_level]
 
@@ -207,8 +197,11 @@ def _aggregate_demand(inp: OptimizerInput, summaries: Mapping[str, UpgradeSummar
             chunk = _demand_for_teamarbeit(inp, summary)
         else:
             system = systems_by_name.get(key)
-            if system is None:
-                continue
+            assert system is not None, f"summary key {key!r} does not name a known system"
+            max_level = max((req.level for req in system.levels), default=0)
+            assert summary.start_level <= summary.end_level <= max_level, (
+                f"{key}: level range {summary.start_level}->{summary.end_level} outside 0..{max_level}"
+            )
             chunk = _demand_for_summary(
                 system, summary.start_level, summary.end_level, summary.items_used
             )
