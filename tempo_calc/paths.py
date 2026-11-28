@@ -38,6 +38,7 @@ LOG_KEEP_RUNS = 20
 DEFAULT_REGION_ID = "eu"
 logger = logging.getLogger("tempo_optimizer")
 _FAULTHANDLER_STREAM: IO[str] | None = None
+_FAULTHANDLER_ATEXIT_REGISTERED = False
 
 try:
     import mysql.connector as mysql_connector
@@ -112,7 +113,10 @@ def _setup_logging(verbose: bool = False) -> Path | None:
             _FAULTHANDLER_STREAM = None
         _FAULTHANDLER_STREAM = open(log_path, "a", encoding="utf-8")  # noqa: SIM115
         faulthandler.enable(file=_FAULTHANDLER_STREAM)
-        atexit.register(_close_faulthandler_stream)
+        global _FAULTHANDLER_ATEXIT_REGISTERED
+        if not _FAULTHANDLER_ATEXIT_REGISTERED:
+            atexit.register(_close_faulthandler_stream)
+            _FAULTHANDLER_ATEXIT_REGISTERED = True
         _prune_old_logs()
     except OSError as exc:
         logger.warning("Could not create log file: %s", exc)
