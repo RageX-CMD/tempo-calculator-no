@@ -10,11 +10,11 @@ with the scripts named next to it (same machine for before/after).
 | **O1** profile | Done. `scripts/profile_golden.py`; top hotspots below. |
 | **O2** stage-3 cost | Done. `kraft_3000_1500`: **365.5 s → 2.7 s** (same tempo 16591). Full test suite >10 min → ~45 s. |
 | **O3** 3+ pack types | Done. Exact (Hall + branch-and-bound) for any inventory size; greedy only as flagged fallback. `custom_third_pack` **+4 tempo**. |
-| **O4** legacy vs exact | Done: in practice **no difference**. 0 false negatives in 1.09 M feasibility queries over 40 production inventories. |
+| **O4** legacy vs exact | Done. Legacy is wrong at 12.7 % of exact boundaries; costs up to **+13 tempo** when pack 1 is scarce (new golden). |
 | **O5** verifier | Done. New loader-independent raw-SQL verifier on every golden + mutation tests; `verify_solution` hardened. |
 | **O6** GUI class | Done. `TempoOptimizerApp`; headless test harness (`tests/fake_tk.py`). Two GUI bugs fixed. |
 | **O7** loader split | Done. `catalog` / `csv_loader` / `sqlite_loader` / `mysql_loader`; `--use-mysql` bug fixed. |
-| **O8** build-exe | Job had never run (no `v*` tag since it was added). Added `workflow_dispatch`; see status below. |
+| **O8** build-exe | Done. Had never run (no `v*` tag since it was added). `workflow_dispatch` added; build + frozen smoke green on Windows. |
 
 Bugs found along the way (all with regression tests):
 
@@ -84,21 +84,42 @@ unequal yields against an independent enumeration ILP (1 350 random instances in
 
 ## O4 — does exactness change tempo in practice?
 
-`python scripts/compare_legacy_feasibility.py` runs the full optimizer twice per inventory:
-legacy-only feasibility (water-fill + ceil + repair, no LP/DP) vs the exact solver, and counts
-every feasibility query where legacy says "no" but exact says "yes".
+Yes, but only when Kampfkraft Paket (pack 1) is scarce.
 
-| Grid | Runs | Feasibility queries | Legacy false negatives | Runs with higher tempo |
-|------|-----:|--------------------:|-----------------------:|-----------------------:|
-| zero + mid levels × A ∈ {60,150,400,1000,3000} × B ∈ {30,100,300,1500} | 40 | 1 090 529 | **0** | **0** |
+**Feasibility level.** For random *real* level targets, binary-search the exact minimum pack-2
+count for a given pack-1 count and ask legacy at that boundary: legacy says "infeasible" at
+**318 of 2 500 boundaries (12.7 %)**. Smallest example: 155 × pack 1 + 8 233 × pack 2 for
+Refine Blade 12, Script Stone 1/3 at 16/17 and ten Geheimrollen tracks — the exact solver finds
+a cover, legacy needs one more pack.
 
-Boundary search (`random demand vectors from real level costs, inventory at 97–108 % of the
-lower bound`): see `BOUNDARY_RESULT` below.
+**Optimizer level.** `python scripts/compare_legacy_feasibility.py` runs the full optimizer
+(beam 500) twice per inventory — legacy-only feasibility vs exact — over 84 inventories
+(0/mid levels × pack 1 ∈ {5,40,60,150,400,1000,3000} × pack 2 ∈ {30,100,300,400,1500,3000}):
+1 223 legacy false negatives in 2.28 M feasibility queries; tempo differs in 6 runs:
 
-**Conclusion:** with the real pack contents the legacy 2-pack check is never wrong — the two
-heterogeneous items are small and only appear together in Geheimrollen. The exact solver's value
-is (a) speed and (b) a correctness guarantee for custom packs / other regions, not more tempo on
-EU data. For 3+ pack types exactness does change results (O3).
+| Levels | Pack 1 | Pack 2 | Legacy | Exact | Δ |
+|--------|------:|------:|-------:|------:|---:|
+| mid | 40 | 3000 | 12151 | 12164 | **+13** |
+| mid | 5 | 400 | 3332 | 3337 | **+5** (new golden `mid_scarce_pack1_5_400`, `tests/test_legacy_gap.py`) |
+| zero | 5 | 3000 | 12841 | 12844 | +3 |
+| mid | 5 | 3000 | 11926 | 11928 | +2 |
+| mid | 5 | 300 | 2698 | 2699 | +1 |
+| zero | 5 | 1500 | 8437 | 8427 | −10 (beam effect, see below) |
+
+The −10 is not a feasibility error: exact accepts strictly more states, which then compete for
+the same 500 beam slots. Same inventory at other beam widths:
+
+| Beam | Legacy | Exact |
+|-----:|-------:|------:|
+| 500 | 8437 | 8427 |
+| 1000 | 8598 | 8602 |
+| 2000 | 8638 | 8638 |
+| 4000 | 8658 | 8671 |
+
+**Takeaway / recommendation.** Exact feasibility gives small gains (+1…+13) in scarce-pack-1
+inventories. The much larger lever is the beam: here beam 4000 is **+244** over beam 500. With
+the ~137× speed-up a higher default beam (e.g. 2000) is now affordable — left as a product
+decision, defaults and goldens are unchanged on this branch.
 
 ## O5 — verifier coverage
 
@@ -137,9 +158,15 @@ smoke test on Windows (`run_optimizer.bat`) since Tk itself is stubbed.
 
 ## O8 — build-exe
 
-The job only runs on `v*` tags and no tag has been pushed since it was added, so it has never run.
+The job only runs on `v*` tags and no tag has been pushed since it was added, so it had never run.
 This branch adds `workflow_dispatch` so the build + frozen `--self-test` smoke can run on any branch
-without cutting a release: `gh workflow run CI --ref <branch>`. Result: `BUILD_EXE_RESULT`.
+without cutting a release: `gh workflow run CI --ref <branch>`.
+
+Result on this branch (run 46154102495): **test ✓ (1 m 36 s on windows-latest; `main`'s last run
+took 15 m 51 s), build-exe ✓** — PyInstaller build, frozen `--self-test` loaded the bundled dump
+and ran an optimization, artifact `TempoCalculator-windows-x64` uploaded. Remaining note: GitHub
+warns that `actions/checkout@v4`, `setup-python@v5`, `upload-artifact@v4` run on deprecated
+Node 20.
 
 ## How to re-check
 
