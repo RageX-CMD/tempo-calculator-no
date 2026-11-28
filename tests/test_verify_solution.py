@@ -102,6 +102,46 @@ def test_verify_solution_accepts_alternative_cost_path():
     )
 
 
+def test_verify_solution_rejects_unknown_summary_key():
+    system = PowerSystem("s", "S", [LevelRequirement(1, [{"ore": 1.0}], 10.0)])
+    inp = OptimizerInput(
+        systems=(system,),
+        current_levels={"s": 0},
+        roster={},
+        pack_inventory={},
+        pack_options={},
+    )
+    summary = UpgradeSummary("Ghost", 0, 1, {}, 1.0)
+    with pytest.raises(AssertionError, match="unknown system"):
+        verify_solution(
+            inp,
+            allocation={},
+            total_tempo=1.0,
+            summaries={"missing_system": summary},
+            inventory_used={},
+        )
+
+
+def test_verify_solution_rejects_end_before_start():
+    system = PowerSystem("s", "S", [LevelRequirement(1, [{"ore": 1.0}], 10.0)])
+    inp = OptimizerInput(
+        systems=(system,),
+        current_levels={"s": 2},
+        roster={},
+        pack_inventory={},
+        pack_options={},
+    )
+    summary = UpgradeSummary("S", 2, 1, {}, 0.0)
+    with pytest.raises(AssertionError, match="end_level"):
+        verify_solution(
+            inp,
+            allocation={},
+            total_tempo=0.0,
+            summaries={"s": summary},
+            inventory_used={},
+        )
+
+
 def test_verify_solution_checks_teamarbeit_from_roster_steps():
     ta = PowerSystem("teamarbeit", "Teamwork", [])
     inp = OptimizerInput(

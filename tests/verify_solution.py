@@ -202,13 +202,15 @@ def _aggregate_demand(inp: OptimizerInput, summaries: Mapping[str, UpgradeSummar
         assert summary.start_level == expected_start, (
             f"{key}: summary.start_level={summary.start_level} != input current_levels {expected_start}"
         )
+        assert summary.end_level >= summary.start_level, (
+            f"{key}: end_level {summary.end_level} < start_level {summary.start_level}"
+        )
 
         if key == "teamarbeit":
             chunk = _demand_for_teamarbeit(inp, summary)
         else:
             system = systems_by_name.get(key)
-            if system is None:
-                continue
+            assert system is not None, f"{key}: unknown system in summaries"
             chunk = _demand_for_summary(
                 system, summary.start_level, summary.end_level, summary.items_used
             )
@@ -328,8 +330,7 @@ def _verify_speed_summaries(inp: OptimizerInput, summaries: Mapping[str, Upgrade
             continue
 
         system = systems_by_name.get(key)
-        if system is None:
-            continue
+        assert system is not None, f"{key}: unknown system in summaries"
         expected = _cumulative_gain(system, summary.end_level) - _cumulative_gain(
             system, summary.start_level
         )
