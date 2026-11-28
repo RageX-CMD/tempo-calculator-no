@@ -18,7 +18,12 @@ Regenerated in `tests/fixtures/golden_scenarios.json`.
 
 ## Timing (`time.perf_counter`)
 
-`kraft_3000_1500` (3000/1500 packs, beam 500): **~24.5s** wall time on this environment after Phase 3 hot-loop + exact feasibility changes.
+`kraft_3000_1500` (3000/1500 packs, beam 500):
+
+| Stage | Wall time (this agent env) |
+|-------|----------------------------|
+| Before yield-cache reuse (post Phase 3 feasibility) | ~24.5s |
+| After P3#13 shared yield cache per optimize run | ~24.35s (agent env, 2026-11-28) |
 
 ## Gaps
 

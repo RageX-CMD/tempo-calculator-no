@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -99,8 +99,11 @@ class JointAmuletteSchriftsteineStep:
 
         curr_schrift = {s.name: current_levels.get(s.name, 0) for s in self.schrift_systems}
         curr_amulette = current_levels.get("amulette", 0)
-        return _build_joint_amulette_schriftsteine_targets(
-            list(self.schrift_systems), self.amulette_system, curr_schrift, curr_amulette
+        return cast(
+            list[Target],
+            _build_joint_amulette_schriftsteine_targets(
+                list(self.schrift_systems), self.amulette_system, curr_schrift, curr_amulette
+            ),
         )
 
 
@@ -122,11 +125,16 @@ class TeamarbeitRosterStep:
     ) -> list[Target]:
         from tempo_calc.targets import _build_teamarbeit_targets
 
-        return _build_teamarbeit_targets(
-            self.teamarbeit_system,
-            roster,
-            cost_per_node=teamarbeit_costs,
-            level_config=teamarbeit_level_config,
+        if teamarbeit_costs is None or teamarbeit_level_config is None:
+            raise TypeError("teamarbeit_costs and teamarbeit_level_config are required for Teamarbeit targets")
+        return cast(
+            list[Target],
+            _build_teamarbeit_targets(
+                self.teamarbeit_system,
+                roster,
+                cost_per_node=teamarbeit_costs,
+                level_config=teamarbeit_level_config,
+            ),
         )
 
 
@@ -149,7 +157,7 @@ class SystemStep:
         from tempo_calc.targets import _build_system_targets
 
         curr_lvl = current_levels.get(self.system.name, 0)
-        return _build_system_targets(self.system, curr_lvl)
+        return cast(list[Target], _build_system_targets(self.system, curr_lvl))
 
 
 # Default CLI/GUI inventories (optimizer does not read these directly).

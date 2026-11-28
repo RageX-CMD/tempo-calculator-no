@@ -7,7 +7,7 @@ from pathlib import Path
 try:
     import mysql.connector as mysql_connector
 except ImportError:
-    mysql_connector = None  # type: ignore
+    mysql_connector = None
 
 from tempo_calc.data.csv_loader import _read_csv
 
@@ -455,23 +455,23 @@ def _build_power_systems_from_mysql(config: dict[str, str]) -> list[PowerSystem]
         cursor.execute("SELECT id, system_id, level, speed_gain FROM tempo_level ORDER BY system_id, level")
         level_map = {}
         for row in cursor.fetchall():
-            system = system_map.get(row["system_id"])
-            if system is None:
+            mapped_system = system_map.get(row["system_id"])
+            if mapped_system is None:
                 continue
             requirement = LevelRequirement(
                 level=int(row["level"]),
                 cost_options=[],
                 speed_gain=float(row["speed_gain"]),
             )
-            system.levels.append(requirement)
+            mapped_system.levels.append(requirement)
             level_map[row["id"]] = requirement
 
         cursor.execute("SELECT level_id, item_type, item_count FROM tempo_cost_option ORDER BY id")
         for row in cursor.fetchall():
-            requirement = level_map.get(row["level_id"])
-            if requirement is None:
+            mapped_requirement = level_map.get(row["level_id"])
+            if mapped_requirement is None:
                 continue
-            requirement.cost_options.append({row["item_type"]: float(row["item_count"])})
+            mapped_requirement.cost_options.append({row["item_type"]: float(row["item_count"])})
 
         return [system for system in systems if system.levels]
     finally:
@@ -580,7 +580,7 @@ def _load_from_sqlite(sql_dump_path: Path) -> tuple[list[PowerSystem], dict[str,
                     f"({row['description']!r}): {raw_count}"
                 )
             pack_type_options.setdefault(row["pack_type"], []).append(
-                PackOption(row["pack_type"], row["description"], row["item_type"], int(round(raw_count)))
+                PackOption(row["pack_type"], row["description"], row["item_type"], round(raw_count))
             )
 
         from tempo_calc.teamarbeit import load_teamarbeit_step_config_from_sqlite

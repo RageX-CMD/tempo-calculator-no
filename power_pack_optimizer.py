@@ -126,6 +126,7 @@ from tempo_calc.teamarbeit import (
     _load_teamarbeit_roster_from_profile,
     _parse_teamarbeit_roster,
     _serialize_teamarbeit_roster,
+    _teamarbeit_level_nodes,
     _teamarbeit_position_before,
 )
 

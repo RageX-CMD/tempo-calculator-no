@@ -9,7 +9,7 @@ from tempo_calc.security import MYSQL_PASSWORD_ENV, redact_for_log, resolve_mysq
 try:
     import mysql.connector as mysql_connector
 except ImportError:
-    mysql_connector = None  # type: ignore
+    mysql_connector = None
 
 from tempo_calc.data import (
     _build_power_systems,
@@ -49,6 +49,8 @@ from tempo_calc.settings import (
     _run_add_pack_wizard,
     _upsert_custom_pack,
 )
+from tempo_calc.beam import clamp_beam_width
+from tempo_calc.session import Session
 from tempo_calc.teamarbeit import _ensure_teamarbeit_config, _load_teamarbeit_roster_from_profile
 
 def parse_args() -> argparse.Namespace:
@@ -210,7 +212,7 @@ def main() -> None:
                 _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
             )
         if args.db:
-            db_path = Path(args.db)
+            db_path: Path | None = Path(args.db)
         else:
             db_path = _region_db_path(region_id)
         if db_path is None:
@@ -236,7 +238,7 @@ def main() -> None:
     profile_data = profiles.get(active_profile_name, {})
     region_id = args.region or _profile_region_id(profile_data)
 
-    def _apply_profile_and_data(region_id: str) -> tuple[dict[str, int], dict[str, list[PackOption]], dict[str, int]]:
+    def _apply_profile_and_data(region_id: str) -> tuple[Session, dict[str, int], dict[str, int]]:
         """EN: Reload systems for the region and apply the active profile inventories.
 
         DE: Lädt Systeme der Region neu und setzt Inventare aus dem aktiven Profil.
@@ -249,29 +251,30 @@ def main() -> None:
         if region_id:
             effective_region = region_id
         loaded_systems, loaded_packs = _load_from_sources(effective_region)
-        # Mutate shared module lists/dicts in place so importers (GUI, tests) keep the same objects.
         expanded = _expand_schriftstein_systems(loaded_systems)
-        models.power_systems.clear()
-        models.power_systems.extend(expanded)
-        models.raw_power_systems.clear()
-        models.raw_power_systems.extend(expanded)
+        session = Session()
+        session.power_systems = list(expanded)
+        session.raw_power_systems = list(expanded)
+        session.pack_type_options = dict(loaded_packs)
         logger.info("Region: %s (%s)", _region_display_name(effective_region), effective_region)
-        logger.debug("Loaded %d tempo systems", len(models.power_systems))
+        logger.debug("Loaded %d tempo systems", len(session.power_systems))
         _ensure_teamarbeit_config()
+        session.teamarbeit_costs = dict(TEAMARBEIT_COST_PER_NODE)
+        session.apply_teamarbeit_config(dict(TEAMARBEIT_LEVEL_CONFIG))
         profile_levels = _migrate_schriftstein_levels({k: int(v) for k, v in pdata.get("levels", {}).items()})
         if profile_levels:
-            models.current_levels.clear()
-            models.current_levels.update({**models.DEFAULT_CURRENT_LEVELS, **profile_levels})
-        models.teamarbeit_roster.clear()
-        models.teamarbeit_roster.update(_load_teamarbeit_roster_from_profile(pdata))
+            session.current_levels = {**models.DEFAULT_CURRENT_LEVELS, **profile_levels}
+        session.teamarbeit_roster = _load_teamarbeit_roster_from_profile(pdata)
         pack_inventory = dict(power_pack_inventory)
         pack_inventory.update({k: int(v) for k, v in pdata.get("pack_inventory", {}).items()})
         for ptype in loaded_packs:
             pack_inventory.setdefault(ptype, 0)
         item_inventory = {k: int(v) for k, v in pdata.get("item_inventory", {}).items()}
-        return pack_inventory, loaded_packs, item_inventory
+        session.publish_legacy_models()
+        return session, pack_inventory, item_inventory
 
-    pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
+    session, pack_inventory, item_inventory = _apply_profile_and_data(region_id)
+    pack_type_options = session.pack_type_options
 
     if args.list_items:
         _print_known_items()
@@ -287,7 +290,8 @@ def main() -> None:
         except (ValueError, OSError, EOFError) as exc:
             logger.error("%s", exc)
             return
-        pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
+        session, pack_inventory, item_inventory = _apply_profile_and_data(region_id)
+        pack_type_options = session.pack_type_options
 
     if args.list_packs:
         _print_known_packs(pack_type_options)
@@ -323,21 +327,22 @@ def main() -> None:
             active_profile_name = settings_data.get("active_profile", "Default")
             profile_data = settings_data.get("profiles", {}).get(active_profile_name, {})
             region_id = args.region or _profile_region_id(profile_data)
-            pack_inventory, pack_type_options, item_inventory = _apply_profile_and_data(region_id)
+            session, pack_inventory, item_inventory = _apply_profile_and_data(region_id)
+            pack_type_options = session.pack_type_options
             if args.kraft1 is not None:
                 pack_inventory["Kampfkraft Paket"] = args.kraft1
             if args.kraft2 is not None:
                 pack_inventory["Kampfkraft Paket 2"] = args.kraft2
             logger.info("Starting GUI (profile '%s', region '%s')", active_profile_name, region_id)
             try:
-                action = build_gui(pack_inventory, pack_type_options)
+                action = build_gui(session, pack_inventory)
             finally:
                 logger.info("GUI closed")
             if action != "reload":
                 break
         return
 
-    if not models.power_systems:
+    if not session.power_systems:
         logger.error("No tempo system data for region '%s'. Aborting.", region_id)
         return
 
@@ -345,8 +350,8 @@ def main() -> None:
     logger.info("=" * 55)
     logger.info("Region: %s", _region_display_name(region_id))
     logger.info("Current tempo system levels:")
-    for system in models.power_systems:
-        logger.info("  - %s: Level %d", system.display_name, models.current_levels.get(system.name, 0))
+    for system in session.power_systems:
+        logger.info("  - %s: Level %d", system.display_name, session.current_levels.get(system.name, 0))
     logger.info("")
     logger.info("Pack inventory:")
     for pack_type, count in pack_inventory.items():
@@ -361,15 +366,15 @@ def main() -> None:
 
     try:
         opt_in = OptimizerInput(
-            systems=tuple(models.power_systems),
-            current_levels=dict(models.current_levels),
-            roster=dict(models.teamarbeit_roster),
+            systems=tuple(session.power_systems),
+            current_levels=dict(session.current_levels),
+            roster=dict(session.teamarbeit_roster),
             pack_inventory=dict(pack_inventory),
             pack_options=pack_type_options,
             item_inventory=dict(item_inventory),
-            teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
-            teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
-            beam_width=max(1, int(args.beam)),
+            teamarbeit_costs=dict(session.teamarbeit_costs),
+            teamarbeit_level_config=dict(session.teamarbeit_level_config),
+            beam_width=clamp_beam_width(int(args.beam)),
         )
         optimal_allocation, optimal_gain, optimal_summaries, inventory_used, opt_meta = optimize_pack_allocation(
             optimizer_input=opt_in,

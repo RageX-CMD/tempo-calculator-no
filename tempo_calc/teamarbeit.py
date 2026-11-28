@@ -76,7 +76,17 @@ def _teamarbeit_position_before(level: int, step: int, target_level: int, target
     return step < target_step
 
 
-def _legacy_teamarbeit_levels_to_roster(level_counts: dict[int, int]) -> dict[tuple[int, int], int]:
+def _teamarbeit_level_nodes(
+    level_config: dict[int, tuple[int, dict[int, float]]],
+) -> dict[int, int]:
+    return {level: steps for level, (steps, _r) in level_config.items()}
+
+
+def _legacy_teamarbeit_levels_to_roster(
+    level_counts: dict[int, int],
+    *,
+    level_nodes: dict[int, int],
+) -> dict[tuple[int, int], int]:
     """EN: Convert old profile format (completed level -> count) to a (level, step) roster.
 
     DE: Wandelt das alte Profilformat (abgeschlossenes Level -> Anzahl) in eine
@@ -89,14 +99,14 @@ def _legacy_teamarbeit_levels_to_roster(level_counts: dict[int, int]) -> dict[tu
         if completed_level <= 0:
             position = (1, 0)
         elif completed_level >= 10:
-            position = (10, TEAMARBEIT_LEVEL_NODES.get(10, 13))
+            position = (10, level_nodes.get(10, 13))
         else:
             position = (completed_level + 1, 0)
         roster[position] = roster.get(position, 0) + count
     return roster
 
 
-def _parse_teamarbeit_roster(text: str) -> dict[tuple[int, int], int]:
+def _parse_teamarbeit_roster(text: str, *, level_nodes: dict[int, int]) -> dict[tuple[int, int], int]:
     """EN: Parse 'level:step:count' entries (e.g. '3:5:2, 1:0:1').
 
     Legacy 'level:count' (without step) is still accepted and mapped to the start
@@ -124,7 +134,9 @@ def _parse_teamarbeit_roster(text: str) -> dict[tuple[int, int], int]:
             count = int(parts[1].strip())
             if count <= 0:
                 continue
-            converted = _legacy_teamarbeit_levels_to_roster({completed_level: count})
+            converted = _legacy_teamarbeit_levels_to_roster(
+                {completed_level: count}, level_nodes=level_nodes
+            )
             for position, unit_count in converted.items():
                 result[position] = result.get(position, 0) + unit_count
             continue
@@ -136,7 +148,7 @@ def _parse_teamarbeit_roster(text: str) -> dict[tuple[int, int], int]:
             raise ValueError(f"Negative values are not allowed: '{chunk}'")
         if level < 1 or level > 10:
             raise ValueError(f"Level must be 1-10: '{chunk}'")
-        max_step = TEAMARBEIT_LEVEL_NODES.get(level, 0)
+        max_step = level_nodes.get(level, 0)
         if max_step <= 0:
             raise ValueError(f"Unknown Teamwork level {level}")
         if step < 0 or step > max_step:
@@ -171,8 +183,10 @@ def _load_teamarbeit_roster_from_profile(profile_data: dict) -> dict[tuple[int, 
             roster[(int(level_str), int(step_str))] = int(value)
         return roster
     if profile_data.get("teamarbeit_levels"):
+        nodes = _teamarbeit_level_nodes(TEAMARBEIT_LEVEL_CONFIG)
         return _legacy_teamarbeit_levels_to_roster(
-            {int(level): int(count) for level, count in profile_data["teamarbeit_levels"].items()}
+            {int(level): int(count) for level, count in profile_data["teamarbeit_levels"].items()},
+            level_nodes=nodes,
         )
     return {}
 
@@ -225,7 +239,9 @@ def load_teamarbeit_step_config_from_csv(path: Path | None = None) -> dict[int, 
     return config
 
 
-def load_teamarbeit_step_config_from_sqlite(conn) -> dict[int, tuple[int, dict[int, float]]]:
+def load_teamarbeit_step_config_from_sqlite(
+    conn: sqlite3.Connection,
+) -> dict[int, tuple[int, dict[int, float]]]:
     """Load teamarbeit_step rows when the table exists in the dump."""
     cur = conn.cursor()
     try:

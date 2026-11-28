@@ -19,6 +19,7 @@ custom_packs.json
 build/
 dist/
 *.spec
+!TempoCalculator.spec
 
 # Python
 __pycache__/

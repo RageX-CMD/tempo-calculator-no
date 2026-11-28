@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -192,7 +191,7 @@ def parse_target_level(level_field: str) -> int | None:
         return None
 
 
-def _num(value: str) -> float:
+def _num(value: str | None) -> float:
     text = str(value or "").strip().replace("%", "")
     if text in {"", "-"}:
         return 0.0

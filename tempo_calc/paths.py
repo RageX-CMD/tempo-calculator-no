@@ -9,6 +9,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 from typing import IO
+import contextlib
 
 _PACKAGE_ROOT = Path(__file__).resolve().parent
 _REPO_ROOT = _PACKAGE_ROOT.parent
@@ -37,11 +38,12 @@ LOG_KEEP_RUNS = 20
 DEFAULT_REGION_ID = "eu"
 logger = logging.getLogger("tempo_optimizer")
 _FAULTHANDLER_STREAM: IO[str] | None = None
+_FAULTHANDLER_ATEXIT_REGISTERED = False
 
 try:
     import mysql.connector as mysql_connector
 except ImportError:
-    mysql_connector = None  # type: ignore
+    mysql_connector = None
 
 try:
     import tkinter as tk
@@ -109,22 +111,28 @@ def _setup_logging(verbose: bool = False) -> Path | None:
             except Exception:
                 pass
             _FAULTHANDLER_STREAM = None
-        _FAULTHANDLER_STREAM = open(log_path, "a", encoding="utf-8")
+        _FAULTHANDLER_STREAM = open(log_path, "a", encoding="utf-8")  # noqa: SIM115
         faulthandler.enable(file=_FAULTHANDLER_STREAM)
-        atexit.register(_close_faulthandler_stream)
+        global _FAULTHANDLER_ATEXIT_REGISTERED
+        if not _FAULTHANDLER_ATEXIT_REGISTERED:
+            atexit.register(_close_faulthandler_stream)
+            _FAULTHANDLER_ATEXIT_REGISTERED = True
         _prune_old_logs()
     except OSError as exc:
         logger.warning("Could not create log file: %s", exc)
 
-    def _log_uncaught(exc_type, exc_value, exc_traceback) -> None:
+    def _log_uncaught(exc_type: type[BaseException], exc_value: BaseException, exc_traceback) -> None:
         """EN: Log an exception that nobody handled, then fall back to the default hook."""
         logger.critical("Uncaught exception", exc_info=(exc_type, exc_value, exc_traceback))
         sys.__excepthook__(exc_type, exc_value, exc_traceback)
 
     sys.excepthook = _log_uncaught
 
-    def _log_thread_exception(args) -> None:
+    def _log_thread_exception(args: threading.ExceptHookArgs) -> None:
         """EN: Log an exception that killed a background thread (e.g. the optimizer worker)."""
+        if args.exc_value is None:
+            logger.critical("Uncaught exception in thread %s", getattr(args.thread, "name", "?"))
+            return
         logger.critical(
             "Uncaught exception in thread %s",
             getattr(args.thread, "name", "?"),
@@ -143,12 +151,8 @@ def _close_faulthandler_stream() -> None:
     global _FAULTHANDLER_STREAM
     if _FAULTHANDLER_STREAM is None:
         return
-    try:
+    with contextlib.suppress(Exception):
         faulthandler.disable()
-    except Exception:
-        pass
-    try:
+    with contextlib.suppress(Exception):
         _FAULTHANDLER_STREAM.close()
-    except Exception:
-        pass
     _FAULTHANDLER_STREAM = None

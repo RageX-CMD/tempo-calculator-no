@@ -7,7 +7,12 @@ import random
 
 import pytest
 
-from power_pack_optimizer import PackOption, _check_feasible_fast, _greedy_pack_allocation
+from power_pack_optimizer import (
+    PackOption,
+    _check_feasible_fast,
+    _feasibility_uses_heuristic,
+    _greedy_pack_allocation,
+)
 
 
 def _brute_feasible(
@@ -115,6 +120,28 @@ def test_three_pack_infeasible_rejected():
     assert ok is False
 
 
+def test_two_pack_repair_dict_order_regression():
+    """Regression: old water-fill+repair returned False when Y preceded X in dict order."""
+    opts = _make_opts(
+        {
+            "A": [("X", 10), ("Y", 10)],
+            "B": [("X", 10), ("Y", 1)],
+        }
+    )
+    inv = {"A": 1, "B": 1}
+    for need in ({"Y": 5.0, "X": 10.0}, {"X": 10.0, "Y": 5.0}):
+        assert _check_feasible_fast(need, inv, opts), f"fast failed need={need}"
+        ok, alloc = _greedy_pack_allocation(need, inv, opts)
+        assert ok, f"greedy failed need={need}"
+        got: dict[str, float] = {}
+        for (ptype, desc), count in alloc.items():
+            for opt in opts[ptype]:
+                if opt.description == desc:
+                    got[opt.item_type] = got.get(opt.item_type, 0.0) + count * opt.item_count
+        for item, amount in need.items():
+            assert got.get(item, 0.0) + 1e-9 >= amount, f"cover failed {need} alloc={alloc}"
+
+
 def test_single_pack_type_exact_integer():
     """1-pack fast check uses sum(ceil(need/y)) <= avail (exact for integer packs)."""
     opts = _make_opts({"P0": [("a", 10)]})
@@ -180,3 +207,57 @@ def test_two_pack_fast_implies_brute_when_one_reward_per_item(n_types: int):
         if not _check_feasible_fast(need, inv, opts):
             continue
         assert _brute_feasible(need, inv, opts), f"false positive need={need} inv={inv}"
+
+
+_ASYMMETRIC_YIELDS = [1, 3, 5, 10, 13, 15, 25]
+
+
+@pytest.mark.parametrize("n_types", [1, 2, 3])
+@pytest.mark.parametrize("seed", [0, 1, 7, 42, 99, 1337])
+def test_brute_true_implies_fast(n_types: int, seed: int):
+    """Whenever brute assignment succeeds, fast feasibility must agree (no false negatives)."""
+    rng = random.Random(seed * 17 + n_types)
+    items = ["training_potion", "cave_key", "secret_scroll_fragment"][: max(1, n_types)]
+    checked = 0
+    for _ in range(80):
+        pack_spec = {
+            f"P{i}": [(item, rng.choice(_ASYMMETRIC_YIELDS)) for item in items] for i in range(n_types)
+        }
+        opts = _make_opts(pack_spec)
+        inv = {f"P{i}": rng.randint(0, 3) for i in range(n_types)}
+        if sum(inv.values()) == 0 or sum(inv.values()) > 8:
+            continue
+        need = {item: float(rng.randint(1, 40)) for item in items}
+        if not _brute_feasible(need, inv, opts):
+            continue
+        checked += 1
+        assert _check_feasible_fast(need, inv, opts), (
+            f"false negative n_types={n_types} seed={seed} need={need} inv={inv}"
+        )
+    assert checked > 0, f"no brute-feasible instances sampled for n_types={n_types} seed={seed}"
+
+
+def _three_pack_opts() -> dict[str, list[PackOption]]:
+    return {
+        "PA": [PackOption("PA", "A x10", "a", 10)],
+        "PB": [PackOption("PB", "B x10", "b", 10)],
+        "PC": [PackOption("PC", "C x10", "c", 10)],
+    }
+
+
+def test_three_pack_brute_feasibility_does_not_set_heuristic_flag():
+    opts = _three_pack_opts()
+    inv = {"PA": 5, "PB": 5, "PC": 4}
+    flag: list[bool] = [False]
+    assert _check_feasible_fast({"a": 20.0}, inv, opts, heuristic_used=flag) is True
+    assert flag[0] is False
+    assert _feasibility_uses_heuristic(inv, opts) is False
+
+
+def test_three_pack_greedy_feasibility_sets_heuristic_flag():
+    opts = _three_pack_opts()
+    inv = {"PA": 5, "PB": 5, "PC": 5}
+    flag: list[bool] = [False]
+    _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
+    assert flag[0] is True
+    assert _feasibility_uses_heuristic(inv, opts) is True

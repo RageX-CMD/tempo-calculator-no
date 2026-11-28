@@ -249,7 +249,7 @@ def _run_add_pack_wizard() -> None:
 # Power-system definitions
 # -----------------------------------------------------------------------------
 
-def _parse_int(value: str) -> int:
+def _parse_int(value: str | None) -> int:
     """EN: Read a whole number from a CSV cell; empty, "-" and percent signs are tolerated.
 
     DE: Liest eine Ganzzahl aus einer CSV-Zelle; leer, "-" und Prozentzeichen sind erlaubt.
@@ -262,7 +262,7 @@ def _parse_int(value: str) -> int:
     return int(float(text))
 
 
-def _parse_float(value: str) -> float:
+def _parse_float(value: str | None) -> float:
     """EN: Read a decimal number from a CSV cell; empty, "-" and percent signs are tolerated.
 
     DE: Liest eine Dezimalzahl aus einer CSV-Zelle; leer, "-" und Prozentzeichen sind erlaubt.

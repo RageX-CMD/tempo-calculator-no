@@ -6,6 +6,7 @@ from threading import Event
 
 from tempo_calc.data import _get_relevant_item_types
 from tempo_calc.feasibility import (
+    _build_yield_cache,
     _check_feasible_fast,
     _feasibility_uses_heuristic,
     _greedy_pack_allocation,
@@ -96,7 +97,8 @@ def _beam_prune(
         key: _estimate_min_packs(key, stock_by_index, max_yields) for key in new_states
     }
 
-    if len(new_states) > beam_width * 25:
+    prefilter_truncated = len(new_states) > beam_width * 25
+    if prefilter_truncated:
         prefilter = sorted(
             new_states.keys(),
             key=lambda k: (
@@ -144,7 +146,7 @@ def _beam_prune(
         ),
         reverse=True,
     )
-    truncated = len(ranked) > beam_width
+    truncated = prefilter_truncated or len(ranked) > beam_width
     keep = ranked[:beam_width]
     return {k: survivors[k] for k in keep}, truncated
 
@@ -225,10 +227,12 @@ def optimize_pack_allocation(
     )
     beam = max(1, int(inp.beam_width))
     run_started = time.perf_counter()
+    yield_cache = _build_yield_cache(inp.pack_options)
     pack_inventory_eff = _usable_pack_inventory(inp.pack_inventory, inp.pack_options)
     stock = {k: int(v) for k, v in inp.item_inventory.items() if int(v) > 0}
     systems = list(inp.systems)
-    feasibility_heuristic = _feasibility_uses_heuristic(pack_inventory_eff, inp.pack_options)
+    feasibility_heuristic_static = _feasibility_uses_heuristic(pack_inventory_eff, inp.pack_options)
+    feasibility_heuristic_run: list[bool] = [False]
 
     logger.info("Starting optimization...")
     logger.debug("Pack inventory: %s", pack_inventory_eff)
@@ -245,7 +249,7 @@ def optimize_pack_allocation(
         optimality_label="no solution",
         beam_width=beam,
         beam_truncated=False,
-        feasibility_heuristic=feasibility_heuristic,
+        feasibility_heuristic=feasibility_heuristic_static,
         elapsed_seconds=0.0,
     )
     if not item_types:
@@ -289,7 +293,7 @@ def optimize_pack_allocation(
                     optimality_label="cancelled",
                     beam_width=beam,
                     beam_truncated=any_beam_truncation,
-                    feasibility_heuristic=feasibility_heuristic,
+                    feasibility_heuristic=feasibility_heuristic_static or feasibility_heuristic_run[0],
                     elapsed_seconds=time.perf_counter() - run_started,
                 ),
             )
@@ -325,9 +329,27 @@ def optimize_pack_allocation(
 
         new_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
         is_teamarbeit = isinstance(proc_step, TeamarbeitRosterStep)
+        combo_index = 0
 
         for items_tuple, (tempo, summaries) in states.items():
             for target_gain, sparse_cost, target_summary in sparse_targets:
+                combo_index += 1
+                if combo_index % 10_000 == 0 and cancel_event is not None and cancel_event.is_set():
+                    logger.info("Optimization cancelled by user")
+                    return (
+                        {},
+                        0.0,
+                        {},
+                        {},
+                        OptimizationMeta(
+                            optimality_label="cancelled",
+                            beam_width=beam,
+                            beam_truncated=any_beam_truncation,
+                            feasibility_heuristic=feasibility_heuristic_static
+                            or feasibility_heuristic_run[0],
+                            elapsed_seconds=time.perf_counter() - run_started,
+                        ),
+                    )
                 new_items = list(items_tuple)
                 for idx, v in sparse_cost:
                     new_items[idx] += v
@@ -351,7 +373,11 @@ def optimize_pack_allocation(
                     )
                     remaining_needed, _ = _apply_item_inventory(items_needed_dict, stock)
                     memo_satisfiable[new_items_tuple] = _check_feasible_fast(
-                        remaining_needed, pack_inventory_eff, inp.pack_options
+                        remaining_needed,
+                        pack_inventory_eff,
+                        inp.pack_options,
+                        heuristic_used=feasibility_heuristic_run,
+                        yield_cache=yield_cache,
                     )
 
                 if memo_satisfiable[new_items_tuple]:
@@ -380,7 +406,7 @@ def optimize_pack_allocation(
             optimality_label="no solution",
             beam_width=beam,
             beam_truncated=any_beam_truncation,
-            feasibility_heuristic=feasibility_heuristic,
+            feasibility_heuristic=feasibility_heuristic_static or feasibility_heuristic_run[0],
             elapsed_seconds=elapsed,
         )
 
@@ -400,7 +426,9 @@ def optimize_pack_allocation(
         )
         best_alloc = {}
 
-    optimality = "optimal (proven)" if not any_beam_truncation else f"best found (beam {beam})"
+    feasibility_heuristic = feasibility_heuristic_static or feasibility_heuristic_run[0]
+    proven = not any_beam_truncation and not feasibility_heuristic
+    optimality = "optimal (proven)" if proven else f"best found (beam {beam})"
     marginal = _compute_marginal_upgrades(inp, best_summaries, max_yields_by_name)
     meta = OptimizationMeta(
         optimality_label=optimality,
