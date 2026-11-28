@@ -28,7 +28,7 @@ def loaded_eu(db_path: Path):
 
 @pytest.fixture
 def eu_optimizer(loaded_eu, monkeypatch):
-    """Bind EU systems into the module globals the optimizer still reads."""
+    """Bind EU systems and provide an OptimizerInput builder for golden tests."""
     systems, packs = loaded_eu
     monkeypatch.setattr(opt, "power_systems", systems)
     monkeypatch.setattr(opt, "raw_power_systems", systems)
@@ -36,12 +36,24 @@ def eu_optimizer(loaded_eu, monkeypatch):
     zero = {s.name: 0 for s in systems}
     monkeypatch.setattr(opt, "current_levels", zero)
     monkeypatch.setattr(opt, "teamarbeit_roster", {})
-    return systems, packs, zero
 
+    def make_input(
+        *,
+        pack_inventory: dict[str, int],
+        pack_options: dict[str, list[opt.PackOption]],
+        levels: dict[str, int] | None = None,
+        roster: dict[tuple[int, int], int] | None = None,
+        item_inventory: dict[str, int] | None = None,
+    ) -> opt.OptimizerInput:
+        return opt.OptimizerInput(
+            systems=tuple(systems),
+            current_levels=dict(levels if levels is not None else zero),
+            roster=dict(roster or {}),
+            pack_inventory=dict(pack_inventory),
+            pack_options=pack_options,
+            item_inventory=dict(item_inventory or {}),
+            teamarbeit_costs=dict(opt.TEAMARBEIT_COST_PER_NODE),
+            teamarbeit_level_config=dict(opt.TEAMARBEIT_LEVEL_CONFIG),
+        )
 
-@pytest.fixture
-def golden_cases():
-    import json
-
-    data = json.loads((FIXTURES / "golden_scenarios.json").read_text(encoding="utf-8"))
-    return data["cases"]
+    return systems, packs, zero, make_input

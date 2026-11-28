@@ -17,7 +17,7 @@ def test_atomic_write_json_replaces_target(tmp_path):
 def test_load_user_settings_keeps_bak_on_corrupt_file(tmp_path, monkeypatch):
     settings_path = tmp_path / "user_settings.json"
     settings_path.write_text("{not-json", encoding="utf-8")
-    monkeypatch.setattr(opt, "USER_SETTINGS_PATH", settings_path)
+    monkeypatch.setattr(opt.paths, "USER_SETTINGS_PATH", settings_path)
     data = opt._load_user_settings()
     assert data["active_profile"] == "Default"
     bak = settings_path.with_suffix(".json.bak")
@@ -27,7 +27,7 @@ def test_load_user_settings_keeps_bak_on_corrupt_file(tmp_path, monkeypatch):
 
 def test_save_user_settings_atomic(tmp_path, monkeypatch):
     settings_path = tmp_path / "user_settings.json"
-    monkeypatch.setattr(opt, "USER_SETTINGS_PATH", settings_path)
+    monkeypatch.setattr(opt.paths, "USER_SETTINGS_PATH", settings_path)
     payload = {
         "active_profile": "Default",
         "profiles": {"Default": {"levels": {"amulette": 1}, "pack_inventory": {}, "item_inventory": {}, "region": "eu"}},

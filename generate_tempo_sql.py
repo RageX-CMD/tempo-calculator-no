@@ -203,6 +203,7 @@ def build_dump() -> str:
     systems: list[tuple[int, str, str]] = []
     levels: list[tuple[int, int, int, float]] = []
     costs: list[tuple[int, int, int, str, float]] = []
+    teamarbeit_steps: list[tuple[int, int, int, float]] = []
     next_system_id = 1
     next_level_id = 1
     next_cost_id = 1
@@ -341,6 +342,14 @@ def build_dump() -> str:
                 level_costs.append(("unseal_mark", c2))
             add_level(sid, lv, gain, level_costs)
 
+    for row in parse_rows(ROOT / "Tempo Systems" / "Teamwork" / "teamwork_steps.csv"):
+        lv = int(str(row.get("level", "")).strip() or "0")
+        total_steps = int(str(row.get("total_steps", "")).strip() or "0")
+        step = int(str(row.get("step", "")).strip() or "0")
+        tempo = _num(row.get("tempo_gain"))
+        if lv > 0 and total_steps > 0 and step > 0 and tempo > 0:
+            teamarbeit_steps.append((lv, total_steps, step, tempo))
+
     # --- Teamwork ---
     team_id = add_system("teamarbeit", "Teamarbeit")
     for row in parse_rows(ROOT / "Tempo Systems" / "Teamwork" / "teamwork.csv"):
@@ -415,6 +424,15 @@ def build_dump() -> str:
         '\t"display_name"\tTEXT NOT NULL,',
         '\tPRIMARY KEY("id" AUTOINCREMENT)',
         ");",
+        'CREATE TABLE IF NOT EXISTS "teamarbeit_step" (',
+        '\t"id"\tINTEGER,',
+        '\t"level"\tINTEGER NOT NULL,',
+        '\t"total_steps"\tINTEGER NOT NULL,',
+        '\t"step"\tINTEGER NOT NULL,',
+        '\t"tempo_gain"\tREAL NOT NULL,',
+        '\tPRIMARY KEY("id" AUTOINCREMENT),',
+        '\tUNIQUE("level","step")',
+        ");",
     ]
 
     pack_option_id = 1
@@ -434,6 +452,10 @@ def build_dump() -> str:
     for cid, sid, lv, item_type, count in costs:
         lines.append(
             f'INSERT INTO "tempo_cost_option" VALUES ({cid},{sid},{lv},{sql_quote(item_type)},{float(count)});'
+        )
+    for tid, (lv, total_steps, step, tempo) in enumerate(teamarbeit_steps, start=1):
+        lines.append(
+            f'INSERT INTO "teamarbeit_step" VALUES ({tid},{lv},{total_steps},{step},{float(tempo)});'
         )
 
     lines.append("COMMIT;")

@@ -73,7 +73,7 @@ def test_load_user_settings_migrates_flat_format(tmp_path, monkeypatch):
         ),
         encoding="utf-8",
     )
-    monkeypatch.setattr(opt, "USER_SETTINGS_PATH", settings_path)
+    monkeypatch.setattr(opt.paths, "USER_SETTINGS_PATH", settings_path)
     data = opt._load_user_settings()
     assert "profiles" in data
     profile = data["profiles"]["Default"]
