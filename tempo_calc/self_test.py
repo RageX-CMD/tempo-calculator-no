@@ -8,13 +8,11 @@ from tempo_calc.items import _localize_pack_options, _localize_power_systems
 from tempo_calc.models import (
     DEFAULT_CURRENT_LEVELS,
     OptimizerInput,
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
-)
+    )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
 from tempo_calc.paths import DEFAULT_SQLITE_DUMP_PATH, REGIONS_PATH
 from tempo_calc.regions import _load_region_registry, _region_db_path
-from tempo_calc.teamarbeit import _ensure_teamarbeit_config
+from tempo_calc.teamarbeit import load_teamarbeit_costs_from_bundled_csv
 
 
 def run_self_test(out_path: Path) -> None:
@@ -38,7 +36,7 @@ def run_self_test(out_path: Path) -> None:
     if db_path.stat().st_size <= 0:
         raise ValueError(f"SQL dump is empty: {db_path}")
 
-    loaded_systems, region_packs = _load_from_sqlite(db_path)
+    loaded_systems, region_packs, teamarbeit_level_config = _load_from_sqlite(db_path)
     if not loaded_systems:
         raise RuntimeError(f"No tempo systems loaded from {db_path}")
 
@@ -46,7 +44,7 @@ def run_self_test(out_path: Path) -> None:
     systems = _localize_power_systems(list(expanded))
     pack_options = _localize_pack_options(dict(region_packs))
 
-    _ensure_teamarbeit_config()
+    teamarbeit_costs = load_teamarbeit_costs_from_bundled_csv()
     levels = dict(DEFAULT_CURRENT_LEVELS)
     for system in systems:
         levels.setdefault(system.name, 0)
@@ -65,8 +63,8 @@ def run_self_test(out_path: Path) -> None:
         pack_inventory=pack_inventory,
         pack_options=pack_options,
         item_inventory={},
-        teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
-        teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
+        teamarbeit_costs=dict(teamarbeit_costs),
+        teamarbeit_level_config=dict(teamarbeit_level_config),
         beam_width=clamp_beam_width(64),
     )
     optimal_allocation, optimal_gain, optimal_summaries, inventory_used, opt_meta = optimize_pack_allocation(

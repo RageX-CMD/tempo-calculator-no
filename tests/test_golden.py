@@ -134,13 +134,10 @@ def _serialize(alloc, tempo, summaries, inv_used):
 
 
 @pytest.mark.parametrize("case", GOLDEN["cases"], ids=[c["id"] for c in GOLDEN["cases"]])
-def test_golden_scenario(case, eu_optimizer, monkeypatch):
+def test_golden_scenario(case, eu_optimizer):
     systems, packs, _zero, make_input = eu_optimizer
     spec = CASE_INPUTS[case["id"]]
     levels = _levels_for(spec["levels"], systems)
-    monkeypatch.setattr(opt, "current_levels", levels)
-    monkeypatch.setattr(opt, "teamarbeit_roster", dict(spec.get("roster") or {}))
-
     pack_opts = packs
     if spec.get("custom"):
         pack_opts = {

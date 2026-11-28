@@ -25,13 +25,12 @@ from tempo_calc.items import (
     _resolve_item_type,
     power_pack_type_options,
 )
-from tempo_calc import models
 from tempo_calc.models import (
+    DEFAULT_CURRENT_LEVELS,
+    EU_TEAMARBEIT_LEVEL_CONFIG,
     OptimizerInput,
     PackOption,
     PowerSystem,
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
     power_pack_inventory,
 )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
@@ -52,7 +51,7 @@ from tempo_calc.settings import (
 from tempo_calc.beam import clamp_beam_width
 from tempo_calc.session import Session
 from tempo_calc.self_test import run_self_test
-from tempo_calc.teamarbeit import _ensure_teamarbeit_config, _load_teamarbeit_roster_from_profile
+from tempo_calc.teamarbeit import _load_teamarbeit_roster_from_profile, load_teamarbeit_costs_from_bundled_csv, load_teamarbeit_step_config_from_csv
 
 def parse_args() -> argparse.Namespace:
     """EN: Define and read the command line options.
@@ -212,7 +211,9 @@ def main() -> None:
         "database": args.mysql_database,
     }
 
-    def _load_from_sources(region_id: str) -> tuple[list[PowerSystem], dict[str, list[PackOption]]]:
+    def _load_from_sources(
+        region_id: str,
+    ) -> tuple[list[PowerSystem], dict[str, list[PackOption]], dict[int, tuple[int, dict[int, float]]]]:
         """EN: Load systems and pack types for one region (or CSV/MySQL/override dump).
 
         DE: Lädt Systeme und Paketarten für eine Region (oder CSV/MySQL/expliziten Dump).
@@ -221,14 +222,16 @@ def main() -> None:
         loaded_systems: list[PowerSystem] = []
         if args.use_mysql:
             loaded_systems = _localize_power_systems(_build_power_systems_from_mysql(mysql_config))
-            return loaded_systems, _localize_pack_options(
+            packs = _localize_pack_options(
                 _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
             )
+            return loaded_systems, packs, dict(EU_TEAMARBEIT_LEVEL_CONFIG)
         if args.use_csv:
             loaded_systems = _localize_power_systems(_build_power_systems())
-            return loaded_systems, _localize_pack_options(
+            packs = _localize_pack_options(
                 _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
             )
+            return loaded_systems, packs, load_teamarbeit_step_config_from_csv()
         if args.db:
             db_path: Path | None = Path(args.db)
         else:
@@ -239,16 +242,15 @@ def main() -> None:
                 region_id,
                 _region_display_name(region_id),
             )
-            return [], _localize_pack_options(
-                _merge_pack_type_options({}, _load_custom_pack_definitions())
-            )
-        loaded_systems, region_packs = _load_from_sqlite(db_path)
+            packs = _localize_pack_options(_merge_pack_type_options({}, _load_custom_pack_definitions()))
+            return [], packs, dict(EU_TEAMARBEIT_LEVEL_CONFIG)
+        loaded_systems, region_packs, teamarbeit_cfg = _load_from_sqlite(db_path)
         if region_packs:
             loaded_packs = region_packs
         loaded_packs = _localize_pack_options(
             _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
         )
-        return _localize_power_systems(loaded_systems), loaded_packs
+        return _localize_power_systems(loaded_systems), loaded_packs, teamarbeit_cfg
 
     settings_data = _load_user_settings()
     profiles = settings_data.get("profiles", {})
@@ -268,7 +270,7 @@ def main() -> None:
         effective_region = args.region or _profile_region_id(pdata)
         if region_id:
             effective_region = region_id
-        loaded_systems, loaded_packs = _load_from_sources(effective_region)
+        loaded_systems, loaded_packs, teamarbeit_cfg = _load_from_sources(effective_region)
         expanded = _expand_schriftstein_systems(loaded_systems)
         session = Session()
         session.power_systems = list(expanded)
@@ -276,19 +278,19 @@ def main() -> None:
         session.pack_type_options = dict(loaded_packs)
         logger.info("Region: %s (%s)", _region_display_name(effective_region), effective_region)
         logger.debug("Loaded %d tempo systems", len(session.power_systems))
-        _ensure_teamarbeit_config()
-        session.teamarbeit_costs = dict(TEAMARBEIT_COST_PER_NODE)
-        session.apply_teamarbeit_config(dict(TEAMARBEIT_LEVEL_CONFIG))
+        session.apply_teamarbeit_config(teamarbeit_cfg)
+        session.teamarbeit_costs = load_teamarbeit_costs_from_bundled_csv()
         profile_levels = _migrate_schriftstein_levels({k: int(v) for k, v in pdata.get("levels", {}).items()})
         if profile_levels:
-            session.current_levels = {**models.DEFAULT_CURRENT_LEVELS, **profile_levels}
-        session.teamarbeit_roster = _load_teamarbeit_roster_from_profile(pdata)
+            session.current_levels = {**DEFAULT_CURRENT_LEVELS, **profile_levels}
+        session.teamarbeit_roster = _load_teamarbeit_roster_from_profile(
+            pdata, level_config=session.teamarbeit_level_config
+        )
         pack_inventory = dict(power_pack_inventory)
         pack_inventory.update({k: int(v) for k, v in pdata.get("pack_inventory", {}).items()})
         for ptype in loaded_packs:
             pack_inventory.setdefault(ptype, 0)
         item_inventory = {k: int(v) for k, v in pdata.get("item_inventory", {}).items()}
-        session.publish_legacy_models()
         return session, pack_inventory, item_inventory
 
     session, pack_inventory, item_inventory = _apply_profile_and_data(region_id)

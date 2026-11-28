@@ -506,7 +506,7 @@ def _build_cost_options_for_level(system_name: str, entries: list[tuple[str, flo
     return [{item_type: count} for item_type, count in entries]
 
 
-def _load_from_sqlite(sql_dump_path: Path) -> tuple[list[PowerSystem], dict[str, list[PackOption]]]:
+def _load_from_sqlite(sql_dump_path: Path) -> tuple[list[PowerSystem], dict[str, list[PackOption]], dict[int, tuple[int, dict[int, float]]]]:
     """EN: Load tempo systems and pack options directly from the dbtempo.sql dump.
 
     dbtempo.sql is a SQLite text dump (BEGIN TRANSACTION / CREATE TABLE / INSERT / COMMIT),
@@ -585,8 +585,8 @@ def _load_from_sqlite(sql_dump_path: Path) -> tuple[list[PowerSystem], dict[str,
 
         from tempo_calc.teamarbeit import load_teamarbeit_step_config_from_sqlite
 
-        load_teamarbeit_step_config_from_sqlite(conn)
-        return power_systems_result, pack_type_options
+        teamarbeit_level_config = load_teamarbeit_step_config_from_sqlite(conn)
+        return power_systems_result, pack_type_options, teamarbeit_level_config
     finally:
         conn.close()
 

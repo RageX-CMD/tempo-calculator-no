@@ -2,6 +2,12 @@
 
 All notable changes to the Naruto Online tempo optimizer. Version is defined in `tempo_calc/__init__.py` (`__version__`).
 
+## Unreleased — session state cleanup (review round 2 #7)
+
+Removed module-level runtime mirrors (`models.current_levels`, `teamarbeit_roster`, `power_systems`, `raw_power_systems`, `TEAMARBEIT_*` mutable dicts). CLI/GUI use `Session`; optimizer uses `OptimizerInput` only.
+
+Still module-level: `DEFAULT_CURRENT_LEVELS`, `EU_TEAMARBEIT_LEVEL_CONFIG`, `power_pack_inventory`. Teamarbeit CSV costs cache in `tempo_calc.teamarbeit.load_teamarbeit_costs_from_bundled_csv()`.
+
 ## Merged — 2026-11-28
 
 Merged branch `cursor/phase3-optimizer-quality-f2df` into `main` as **`c2ec820`** (merge commit).

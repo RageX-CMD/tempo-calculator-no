@@ -65,8 +65,7 @@ from tempo_calc.regions import (
 from tempo_calc.settings import _load_user_settings, _save_user_settings, _show_error, _upsert_custom_pack
 from tempo_calc.targets import EXCLUDED_SYSTEMS
 from tempo_calc.teamarbeit import (
-    _ensure_teamarbeit_config,
-    _format_teamarbeit_roster,
+        _format_teamarbeit_roster,
     _load_teamarbeit_roster_from_profile,
     _parse_teamarbeit_roster,
     _serialize_teamarbeit_roster,
@@ -94,8 +93,7 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
         logger.error("Tkinter is not available. Please run the script with command-line arguments instead.")
         return "quit"
 
-    _ensure_teamarbeit_config()
-    pack_type_options = session.pack_type_options
+        pack_type_options = session.pack_type_options
 
     root = tk.Tk()
     root.title("Naruto Online Tempo Optimizer")
@@ -279,7 +277,7 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
             pack_vars[ptype].set(str(p_data.get("pack_inventory", {}).get(ptype, 0)))
         for item_type in item_vars:
             item_vars[item_type].set(str(p_data.get("item_inventory", {}).get(item_type, 0)))
-        teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data)))
+        teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data, level_config=session.teamarbeit_level_config)))
         region_var.set(region_names.get(_profile_region_id(p_data), region_names.get(DEFAULT_REGION_ID, "Europe")))
 
     def _new_profile():

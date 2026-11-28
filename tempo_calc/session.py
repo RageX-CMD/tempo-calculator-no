@@ -2,14 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from tempo_calc import models
 from tempo_calc.models import (
     DEFAULT_CURRENT_LEVELS,
     EU_TEAMARBEIT_LEVEL_CONFIG,
     PackOption,
     PowerSystem,
 )
-from tempo_calc.teamarbeit import apply_teamarbeit_level_config
 
 
 @dataclass
@@ -33,15 +31,3 @@ class Session:
         if not config:
             return
         self.teamarbeit_level_config = dict(config)
-        apply_teamarbeit_level_config(config)
-
-    def publish_legacy_models(self) -> None:
-        """Keep power_pack_optimizer / tests that still read models.* working."""
-        models.power_systems.clear()
-        models.power_systems.extend(self.power_systems)
-        models.raw_power_systems.clear()
-        models.raw_power_systems.extend(self.raw_power_systems)
-        models.current_levels.clear()
-        models.current_levels.update(self.current_levels)
-        models.teamarbeit_roster.clear()
-        models.teamarbeit_roster.update(self.teamarbeit_roster)

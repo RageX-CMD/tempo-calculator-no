@@ -188,9 +188,6 @@ DEFAULT_CURRENT_LEVELS: dict[str, int] = {
     "veredelung_kette": 0,
 }
 
-current_levels: dict[str, int] = dict(DEFAULT_CURRENT_LEVELS)
-teamarbeit_roster: dict[tuple[int, int], int] = {}
-
 # Loaded from data (SQL/CSV); defaults match legacy EU hard-coded values until data load runs.
 EU_TEAMARBEIT_LEVEL_CONFIG: dict[int, tuple[int, dict[int, float]]] = {
     1: (10, {4: 22, 9: 25}),
@@ -204,20 +201,6 @@ EU_TEAMARBEIT_LEVEL_CONFIG: dict[int, tuple[int, dict[int, float]]] = {
     9: (13, {5: 62, 8: 45, 13: 55}),
     10: (13, {2: 53, 6: 65, 12: 57}),
 }
-
-TEAMARBEIT_LEVEL_CONFIG: dict[int, tuple[int, dict[int, float]]] = dict(EU_TEAMARBEIT_LEVEL_CONFIG)
-TEAMARBEIT_LEVEL_NODES: dict[int, int] = {
-    level: steps for level, (steps, _rewards) in TEAMARBEIT_LEVEL_CONFIG.items()
-}
-TEAMARBEIT_STEP_TEMPO: dict[int, dict[int, float]] = {
-    level: rewards for level, (_steps, rewards) in TEAMARBEIT_LEVEL_CONFIG.items()
-}
-TEAMARBEIT_COST_PER_NODE: dict[int, int] = {}
-
-# Runtime session state for CLI/GUI (not read by optimizer).
-power_systems: list[PowerSystem] = []
-raw_power_systems: list[PowerSystem] = []
-
 
 def build_processing_steps(
     systems: Sequence[PowerSystem],
