@@ -49,15 +49,9 @@ from tempo_calc.gui.widgets import (
     ttk,
 )
 from tempo_calc.items import _item_display_name
-from tempo_calc.models import (
-    OptimizerInput,
-    PackOption,
-    PowerSystem,
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
-    UpgradeSummary,
-    power_systems,
-)
+from tempo_calc.models import OptimizerInput, PowerSystem, UpgradeSummary
+from tempo_calc.beam import BEAM_WARN_ABOVE, clamp_beam_width
+from tempo_calc.session import Session
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
 from tempo_calc.paths import DEFAULT_REGION_ID, LOG_DIR, logger
 from tempo_calc.paths import _resource_dir
@@ -87,11 +81,11 @@ def _max_level_for_system(system: PowerSystem) -> int:
     return max(req.level for req in system.levels)
 
 
-def _system_by_name(name: str) -> PowerSystem | None:
-    return next((s for s in power_systems if s.name == name), None)
+def _system_by_name(systems: list[PowerSystem], name: str) -> PowerSystem | None:
+    return next((s for s in systems if s.name == name), None)
 
 
-def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[str, list[PackOption]]) -> str:
+def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
     """EN: Build and run the whole window. Returns "reload" if the region changed.
 
     DE: Baut das gesamte Fenster auf. Gibt "reload" zurück, wenn die Region gewechselt wurde.
@@ -101,6 +95,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         return "quit"
 
     _ensure_teamarbeit_config()
+    pack_type_options = session.pack_type_options
 
     root = tk.Tk()
     root.title("Naruto Online Tempo Optimizer")
@@ -195,7 +190,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                 var.set(_format_geist_level(parsed))
             else:
                 parsed = _parse_int_value(var.get(), system_name, system_name)
-                system = _system_by_name(system_name)
+                system = _system_by_name(session.power_systems, system_name)
                 if system is not None:
                     max_lvl = _max_level_for_system(system)
                     if max_lvl and parsed > max_lvl:
@@ -218,7 +213,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         DE: Liest das Teamarbeit-Feld und meldet eine fehlerhafte Eingabe.
         """
         try:
-            return _parse_teamarbeit_roster(teamarbeit_var.get())
+            return _parse_teamarbeit_roster(
+                teamarbeit_var.get(), level_nodes=session.teamarbeit_level_nodes()
+            )
         except ValueError as exc:
             if teamarbeit_entry_ref[0] is not None:
                 _set_entry_valid(teamarbeit_entry_ref[0], False)
@@ -271,7 +268,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             close_action["mode"] = "reload"
             root.destroy()
             return
-        for system in power_systems:
+        for system in session.power_systems:
             if system.name in current_level_vars:
                 stored_level = int(p_data.get("levels", {}).get(system.name, 0))
                 if system.name.startswith("geist_"):
@@ -419,7 +416,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     content = tk.Frame(body, bg=UI_BG)
     content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=16, pady=14)
 
-    if not power_systems or not _region_has_data(loaded_region_id):
+    if not session.power_systems or not _region_has_data(loaded_region_id):
         empty_banner = tk.Frame(content, bg=UI_PANEL, highlightbackground=UI_BORDER, highlightthickness=1)
         empty_banner.pack(fill=tk.X, pady=(0, 10))
         tk.Label(
@@ -509,12 +506,12 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         return page
 
     category_order = ("Amulets", "Script Stones", "Teamwork", "Refine", "Mt. Myoboku", "Spirits", "Secret Scrolls")
-    has_teamarbeit = any(s.name == "teamarbeit" for s in power_systems)
+    has_teamarbeit = any(s.name == "teamarbeit" for s in session.power_systems)
     visible_categories = tuple(
         category for category in category_order if category != "Teamwork" or has_teamarbeit
     )
     systems_by_category: dict[str, list[PowerSystem]] = {category: [] for category in category_order}
-    for system in power_systems:
+    for system in session.power_systems:
         if system.name == "teamarbeit" or system.name in EXCLUDED_SYSTEMS:
             continue
         category = _get_system_gui_category(system.name)
@@ -652,7 +649,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     )
     packs_body.grid_columnconfigure(1, weight=1)
 
-    item_types_for_gui = _get_relevant_item_types(list(power_systems))
+    item_types_for_gui = _get_relevant_item_types(list(session.power_systems))
     items_body = _make_card(
         packs_page,
         "Item inventory",
@@ -798,6 +795,8 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         status_label.configure(text=text, fg=color)
         status_dot.configure(fg=color)
 
+    last_had_results = {"value": False}
+
     def _show_results(
         gui_pack_inventory: dict[str, int],
         optimal_allocation: dict[tuple[str, str], int],
@@ -866,9 +865,20 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         btn_exp_txt.config(state=tk.NORMAL)
         btn_copy.config(state=tk.NORMAL)
         _select_page("Result")
+        last_had_results["value"] = True
 
     result_queue: queue.Queue = queue.Queue()
     cancel_event = Event()
+
+    def _set_idle(*, restore_exports: bool = True) -> None:
+        optimize_button.config(state=tk.NORMAL)
+        cancel_button.config(state=tk.DISABLED)
+        progress_bar.pack_forget()
+        progress_bar.stop()
+        if restore_exports and last_had_results["value"]:
+            btn_exp_md.config(state=tk.NORMAL)
+            btn_exp_txt.config(state=tk.NORMAL)
+            btn_copy.config(state=tk.NORMAL)
 
     def _poll_optimizer_queue() -> None:
         try:
@@ -924,15 +934,15 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         except ValueError:
             logger.warning("Optimization aborted: invalid input values")
             _set_status("Please fix invalid inputs.", "#e05561")
-            optimize_button.config(state=tk.NORMAL)
+            _set_idle()
             return
 
         _persist_gui_settings()
 
-        if not power_systems:
+        if not session.power_systems:
             logger.warning("Optimization aborted: no tempo data for this region")
             _set_status("No tempo/pack data for this region yet.", "#e05561")
-            optimize_button.config(state=tk.NORMAL)
+            _set_idle()
             return
 
         if not any(count > 0 for count in gui_pack_inventory.values()) and not any(
@@ -941,25 +951,31 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             logger.warning("Optimization aborted: no packs or items entered")
             _select_page("Packs & Inventory")
             _set_status("No packs and no inventory items entered.", "#e05561")
-            optimize_button.config(state=tk.NORMAL)
+            _set_idle()
             return
 
         logger.info("=" * 60)
         logger.info("Run requested from GUI (profile '%s')", active_profile.get())
 
         try:
-            gui_beam = max(1, int(str(beam_var.get()).strip() or "500"))
+            gui_beam = clamp_beam_width(int(str(beam_var.get()).strip() or "500"))
         except ValueError:
-            gui_beam = 500
+            gui_beam = clamp_beam_width(500)
+        if gui_beam > BEAM_WARN_ABOVE and messagebox is not None:
+            messagebox.showwarning(
+                "Large beam width",
+                f"Beam width {gui_beam} can be very slow. Values above {BEAM_WARN_ABOVE} are "
+                "usually only needed for small searches.",
+            )
         opt_input = OptimizerInput(
-            systems=tuple(power_systems),
+            systems=tuple(session.power_systems),
             current_levels=dict(gui_current_levels),
             roster=dict(gui_teamarbeit_roster),
             pack_inventory=dict(gui_pack_inventory),
             pack_options=pack_type_options,
             item_inventory=dict(gui_item_inventory),
-            teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
-            teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
+            teamarbeit_costs=dict(session.teamarbeit_costs),
+            teamarbeit_level_config=dict(session.teamarbeit_level_config),
             beam_width=gui_beam,
         )
 

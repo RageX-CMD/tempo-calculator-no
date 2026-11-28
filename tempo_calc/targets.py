@@ -2,12 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tempo_calc.models import (
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
-    PowerSystem,
-    UpgradeSummary,
-)
+from tempo_calc.models import PowerSystem, UpgradeSummary
 from tempo_calc.teamarbeit import _teamarbeit_position_before
 
 
@@ -212,8 +207,10 @@ def _build_teamarbeit_targets(
     bestimmten Steps. Die Ausbaustufen sind global nach (Level, Step) sortiert, damit die
     günstigen frühen Steps vor den späteren betrachtet werden.
     """
-    costs = cost_per_node if cost_per_node is not None else TEAMARBEIT_COST_PER_NODE
-    config = level_config if level_config is not None else TEAMARBEIT_LEVEL_CONFIG
+    if cost_per_node is None or level_config is None:
+        raise ValueError("teamarbeit_costs and teamarbeit_level_config are required")
+    costs = cost_per_node
+    config = level_config
     targets: list[tuple[float, dict[str, float], UpgradeSummary | None]] = [(0.0, {}, None)]
     total_units = sum(roster.values())
     if total_units <= 0:

@@ -125,6 +125,8 @@ class TeamarbeitRosterStep:
     ) -> list[Target]:
         from tempo_calc.targets import _build_teamarbeit_targets
 
+        if teamarbeit_costs is None or teamarbeit_level_config is None:
+            raise TypeError("teamarbeit_costs and teamarbeit_level_config are required for Teamarbeit targets")
         return cast(
             list[Target],
             _build_teamarbeit_targets(
