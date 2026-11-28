@@ -524,6 +524,7 @@ def _check_feasible_fast(
     pack_type_options: dict[str, list[PackOption]],
     *,
     heuristic_used: list[bool] | None = None,
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None = None,
 ) -> bool:
     """EN: Fast feasibility check: can `items_needed` be covered by the available packs?
 
@@ -545,14 +546,14 @@ def _check_feasible_fast(
     needed_items = _pack_relevant_items_needed(items_needed)
     if not needed_items:
         return True
-    yield_cache = _build_yield_cache(pack_type_options)
+    cache = yield_cache if yield_cache is not None else _build_yield_cache(pack_type_options)
 
     if len(pack_types) <= 1:
         ptype = pack_types[0] if pack_types else None
         if ptype is None:
             return False
         return _check_feasible_one_pack(
-            needed_items, ptype, int(pack_inventory[ptype]), pack_type_options, yield_cache
+            needed_items, ptype, int(pack_inventory[ptype]), pack_type_options, cache
         )
 
     if len(pack_types) == 2:
@@ -563,7 +564,7 @@ def _check_feasible_fast(
             pack_type_options,
             pA,
             pB,
-            yield_cache=yield_cache,
+            yield_cache=cache,
             build_allocation=False,
             heuristic_used=heuristic_used,
         )
