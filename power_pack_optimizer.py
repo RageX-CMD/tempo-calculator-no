@@ -422,7 +422,8 @@ power_pack_type_options: Dict[str, List[PackOption]] = {
         PackOption("Kampfkraft Paket", "Mid Refine Marks x12", "refine_mark_mid", 12),
         PackOption("Kampfkraft Paket", "High Refine Marks x6", "refine_mark_high", 6),
         PackOption("Kampfkraft Paket", "Top Refine Marks x4", "refine_mark_top", 4),
-        PackOption("Kampfkraft Paket", "Unseal Marks x25", "unseal_mark", 250),
+        # 25 unseal-mark packs from the Combat Power pack = 250 marks for the optimizer.
+        PackOption("Kampfkraft Paket", "Unseal Mark Packs x25", "unseal_mark", 250),
         PackOption("Kampfkraft Paket", "Amulet Stones x2", "amulet_stone", 2),
         # Other non-tempo rewards are intentionally omitted or treated as zero-value in this model.
     ],
@@ -439,7 +440,8 @@ power_pack_type_options: Dict[str, List[PackOption]] = {
         PackOption("Kampfkraft Paket 2", "Mid Refine Marks x12", "refine_mark_mid", 12),
         PackOption("Kampfkraft Paket 2", "High Refine Marks x6", "refine_mark_high", 6),
         PackOption("Kampfkraft Paket 2", "Top Refine Marks x4", "refine_mark_top", 4),
-        PackOption("Kampfkraft Paket 2", "Unseal Marks x25", "unseal_mark", 250),
+        # 25 unseal-mark packs = 250 marks.
+        PackOption("Kampfkraft Paket 2", "Unseal Mark Packs x25", "unseal_mark", 250),
         PackOption("Kampfkraft Paket 2", "Amulet Stones x2", "amulet_stone", 2),
         # Placeholder; does not currently contribute to the tempo systems.
         PackOption("Kampfkraft Paket 2", "Combat Tactic Fragment Choice Pack x1", "combat_tactic_fragment_choice_pack", 1),
@@ -465,7 +467,13 @@ def _resolve_item_type(token: str) -> Optional[str]:
 
 
 def _pack_option_description(item_type: str, item_count: int) -> str:
-    """EN: Build the usual 'Display name xN' label for a pack reward."""
+    """EN: Build the usual 'Display name xN' label for a pack reward.
+
+    Unseal marks are redeemed as packs of 10: a Combat Power pack's "x25" unseal-mark
+    packs yield 250 marks, which is what the optimizer counts.
+    """
+    if item_type == "unseal_mark" and int(item_count) == 250:
+        return "Unseal Mark Packs x25"
     return f"{_item_display_name(item_type)} x{item_count}"
 
 

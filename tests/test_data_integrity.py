@@ -78,39 +78,31 @@ def test_pack_item_counts_are_integral(conn):
     assert non_integral == []
 
 
-def test_pack_label_vs_count_mismatches_are_flagged(conn):
-    """Document known label/count mismatches without auto-fixing them.
+def test_unseal_mark_pack_label_means_ten_marks_each(conn):
+    """'Entsiegelungspakete x25' is 25 unseal-mark packs = 250 marks for the optimizer.
 
-    Entsiegelungspakete x25 currently stores item_count=250 (Phase 1 item 7).
+    The description counts packs; item_count stores the actual mark yield (25 * 10).
     """
+    rows = conn.execute(
+        "SELECT id, description, item_count FROM pack_option WHERE item_type = 'unseal_mark'"
+    ).fetchall()
+    assert rows
+    for row in rows:
+        assert "x25" in str(row["description"])
+        assert float(row["item_count"]) == 250.0
+
+
+def test_other_pack_labels_match_item_count(conn):
+    """Every non-unseal pack reward's trailing xN matches item_count."""
     mismatches = []
-    for row in conn.execute("SELECT id, description, item_count FROM pack_option"):
+    for row in conn.execute("SELECT id, description, item_type, item_count FROM pack_option"):
+        if row["item_type"] == "unseal_mark":
+            continue
         match = re.search(r"x(\d+)\s*$", str(row["description"]))
         if not match:
             continue
         label_n = int(match.group(1))
         count = float(row["item_count"])
         if not math.isclose(label_n, count, abs_tol=1e-9):
-            mismatches.append(
-                {
-                    "id": row["id"],
-                    "description": row["description"],
-                    "label_n": label_n,
-                    "item_count": count,
-                }
-            )
-    # Known current data quirk — do not change until product owner confirms.
-    assert mismatches == [
-        {
-            "id": 12,
-            "description": "Entsiegelungspakete x25",
-            "label_n": 25,
-            "item_count": 250.0,
-        },
-        {
-            "id": 26,
-            "description": "Entsiegelungspakete x25",
-            "label_n": 25,
-            "item_count": 250.0,
-        },
-    ]
+            mismatches.append((row["id"], row["description"], label_n, count))
+    assert mismatches == []

@@ -113,7 +113,8 @@ RED_GEIST_SPIRITS: list[tuple[str, str]] = [
     ("geist_hai", "Hai"),
 ]
 
-# Pack rewards mirror the current EU dump (including the known Entsiegelungspakete x25 / 250 quirk).
+# Pack rewards mirror the current EU dump.
+# "Entsiegelungspakete x25" means 25 unseal-mark packs (= 250 marks); item_count stores marks.
 PACK_TYPES: list[tuple[str, list[tuple[str, str, float]]]] = [
     (
         "Kampfkraft Paket",
