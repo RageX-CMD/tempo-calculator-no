@@ -44,8 +44,8 @@ def main() -> None:
         for a in grid_a:
             for b in grid_b:
                 counter = FeasibilityCounter()
-                t_legacy = run_optimizer(env, kind, a, b, args.beam, "legacy", counter)
-                t_exact = run_optimizer(env, kind, a, b, args.beam, "exact", counter)
+                t_legacy = run_optimizer(env, kind, a, b, beam=args.beam, mode="legacy", counter=counter)
+                t_exact = run_optimizer(env, kind, a, b, beam=args.beam, mode="exact", counter=counter)
                 total_fn += counter.false_negatives
                 total_q += counter.queries
                 gains += t_exact > t_legacy + 1e-9

@@ -81,8 +81,12 @@ def test_pareto_survivors_is_exact_pareto_set():
             key = tuple(float(rng.choice([0, 5, 10, 12.5, 20, rng.randint(0, 60)])) for _ in range(dims))
             states[key] = (float(rng.randint(0, 30)) + rng.choice([0.0, 0.5]), {})
 
-        def dominates(a, b):
-            return a != b and states[a][0] + 1e-9 >= states[b][0] and all(x <= y + 1e-9 for x, y in zip(a, b))
+        def dominates(a, b, states=states):
+            return (
+                a != b
+                and states[a][0] + 1e-9 >= states[b][0]
+                and all(x <= y + 1e-9 for x, y in zip(a, b, strict=True))
+            )
 
         kept = _pareto_survivors(states)
         for k in kept:

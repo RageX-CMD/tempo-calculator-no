@@ -326,9 +326,7 @@ def _het_profile(het: list[_HetItem]) -> list[int]:
                 continue
             for da, db in opts:
                 a_new = a_prev + da
-                b_new = b_prev + db
-                if b_new < ndp[a_new]:
-                    ndp[a_new] = b_new
+                ndp[a_new] = min(ndp[a_new], b_prev + db)
         dp = ndp
         reach = new_reach
     return dp
@@ -749,10 +747,7 @@ def _het_vectors(
                 out.append(tuple([*acc, x]))
             return len(out) <= limit
         top = min(caps[t], math.ceil(remaining / y - 1e-12))
-        for x in range(top + 1):
-            if not rec(pos + 1, remaining - x * y, [*acc, x]):
-                return False
-        return True
+        return all(rec(pos + 1, remaining - x * y, [*acc, x]) for x in range(top + 1))
 
     if not rec(0, need, []):
         return None

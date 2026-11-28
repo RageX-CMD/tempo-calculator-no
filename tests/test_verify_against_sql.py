@@ -31,14 +31,15 @@ def midgame_result(loaded_eu):
     return inp, alloc, tempo, summaries, inv_used
 
 
-def _check(db_path, inp, alloc, tempo, summaries, inv_used):
+def _check(db_path, result):
+    inp, alloc, tempo, summaries, inv_used = result
     verify_against_raw_sql(
         db_path, inp, allocation=alloc, total_tempo=tempo, summaries=summaries, inventory_used=inv_used
     )
 
 
 def test_real_midgame_result_passes(db_path, midgame_result):
-    _check(db_path, *midgame_result)
+    _check(db_path, midgame_result)
 
 
 def test_rejects_inflated_level_gain(db_path, midgame_result):
@@ -47,7 +48,7 @@ def test_rejects_inflated_level_gain(db_path, midgame_result):
     bad = dict(summaries)
     bad[key] = replace(summaries[key], speed_gained=summaries[key].speed_gained + 5)
     with pytest.raises(AssertionError, match=key):
-        _check(db_path, inp, alloc, tempo + 5, bad, inv_used)
+        _check(db_path, (inp, alloc, tempo + 5, bad, inv_used))
 
 
 def test_rejects_underpaid_level_cost(db_path, midgame_result):
@@ -59,7 +60,7 @@ def test_rejects_underpaid_level_cost(db_path, midgame_result):
     used[item] -= 1
     bad[key] = replace(summaries[key], items_used=used)
     with pytest.raises(AssertionError, match="not a sum of SQL cost rows"):
-        _check(db_path, inp, alloc, tempo, bad, inv_used)
+        _check(db_path, (inp, alloc, tempo, bad, inv_used))
 
 
 def test_rejects_missing_pack(db_path, midgame_result):
@@ -68,7 +69,7 @@ def test_rejects_missing_pack(db_path, midgame_result):
     bad = dict(alloc)
     bad[key] -= alloc[key]
     with pytest.raises(AssertionError, match="supply"):
-        _check(db_path, inp, bad, tempo, summaries, inv_used)
+        _check(db_path, (inp, bad, tempo, summaries, inv_used))
 
 
 def test_rejects_level_beyond_sql_max(db_path, midgame_result):
@@ -77,4 +78,4 @@ def test_rejects_level_beyond_sql_max(db_path, midgame_result):
     bad = dict(summaries)
     bad[key] = replace(summaries[key], end_level=999)
     with pytest.raises(AssertionError, match="level range"):
-        _check(db_path, inp, alloc, tempo, bad, inv_used)
+        _check(db_path, (inp, alloc, tempo, bad, inv_used))

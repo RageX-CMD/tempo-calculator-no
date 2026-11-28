@@ -19,7 +19,9 @@ class FeasibilityCounter:
         self.false_negatives = 0
 
 
-def run_optimizer(env, levels_kind: str, a: int, b: int, beam: int, mode: str, counter: FeasibilityCounter) -> float:
+def run_optimizer(
+    env, levels_kind: str, a: int, b: int, *, beam: int, mode: str, counter: FeasibilityCounter
+) -> float:
     systems, packs, level_config, ta_costs = env
     inv = {ptype: 0 for ptype in packs}
     inv[PACK_A] = a
