@@ -2,6 +2,12 @@
 
 All notable changes to the Naruto Online tempo optimizer. Version is defined in `tempo_calc/__init__.py` (`__version__`).
 
+## Unreleased — launcher JSON interface (branch `claude/launcher-api`)
+
+- `--describe` and `--json-in/--json-out` for launchers (`tempo_calc/json_api.py`); stdout stays pure JSON.
+- Fixed: when the amulet keeps its level but Script Stones go up, its growing % bonus was counted in the
+  total tempo but missing from every summary (result text and `verify_solution` disagreed).
+
 ## Unreleased — open issues O1–O8 (branch `claude/open-issues`)
 
 ### Optimizer / feasibility

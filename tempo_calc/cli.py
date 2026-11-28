@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from tempo_calc import __version__
@@ -169,6 +170,23 @@ def parse_args() -> argparse.Namespace:
         help="Beam-search width (default 500; raise for deeper search)",
     )
     parser.add_argument(
+        "--describe",
+        action="store_true",
+        help="Print systems, items and pack types as JSON (for launchers), then exit",
+    )
+    parser.add_argument(
+        "--json-in",
+        metavar="FILE",
+        default=None,
+        help="Run one optimization from a JSON request ('-' = stdin) and print JSON, then exit",
+    )
+    parser.add_argument(
+        "--json-out",
+        metavar="FILE",
+        default=None,
+        help="With --json-in/--describe: write the JSON result here instead of stdout",
+    )
+    parser.add_argument(
         "--self-test",
         metavar="OUTFILE",
         dest="self_test",
@@ -189,8 +207,14 @@ def main() -> None:
     Ohne --kraft1/--kraft2/--pack/--item/--no-gui öffnet sich die Oberfläche.
     """
     args = parse_args()
-    log_path = _setup_logging(verbose=args.verbose)
+    json_mode = bool(args.describe or args.json_in is not None)
+    log_path = _setup_logging(verbose=args.verbose, console_stream=sys.stderr if json_mode else None)
     logger.debug("Arguments: %s", redact_for_log(vars(args)))
+
+    if args.describe or args.json_in is not None:
+        from tempo_calc.json_api import main_json
+
+        raise SystemExit(main_json(args.json_in, args.json_out, args.describe, args.region))
 
     if args.self_test is not None:
         out_path = Path(args.self_test)

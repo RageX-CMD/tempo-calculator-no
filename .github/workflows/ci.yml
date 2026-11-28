@@ -47,6 +47,9 @@ jobs:
           dist\TempoCalculator\TempoCalculator.exe --self-test %OUT%
           if not exist %OUT% exit /b 1
           for %%A in (%OUT%) do if %%~zA==0 exit /b 1
+          dist\TempoCalculator\TempoCalculator.exe --describe --json-out %RUNNER_TEMP%\tc_describe.json
+          if errorlevel 1 exit /b 1
+          if not exist %RUNNER_TEMP%\tc_describe.json exit /b 1
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

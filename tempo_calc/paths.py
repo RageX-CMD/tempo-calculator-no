@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TextIO
+
 import atexit
 import faulthandler
 import logging
@@ -70,7 +72,7 @@ def _prune_old_logs() -> None:
         pass
 
 
-def _setup_logging(verbose: bool = False) -> Path | None:
+def _setup_logging(verbose: bool = False, console_stream: TextIO | None = None) -> Path | None:
     """EN: Write a fresh log file for every run and mirror it to the console.
 
     Also enables faulthandler and installs exception hooks, so a hard crash during the
@@ -87,7 +89,7 @@ def _setup_logging(verbose: bool = False) -> Path | None:
     logger.setLevel(logging.DEBUG)
     logger.handlers.clear()
 
-    console = logging.StreamHandler(sys.stdout)
+    console = logging.StreamHandler(console_stream if console_stream is not None else sys.stdout)
     console.setLevel(logging.DEBUG if verbose else logging.INFO)
     console.setFormatter(logging.Formatter("%(message)s"))
     logger.addHandler(console)

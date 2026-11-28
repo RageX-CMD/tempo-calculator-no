@@ -131,3 +131,30 @@ Tune depth with `--beam` (GUI: *Advanced → Beam width*).
 | `custom_packs.json` | User-defined pack types (not in Git) |
 
 License: MIT, see `LICENSE`.
+
+## JSON interface (for launchers)
+
+Other programs (e.g. the KH launcher) can call the optimizer without the GUI:
+
+```bat
+TempoCalculator.exe --describe --json-out describe.json
+TempoCalculator.exe --json-in request.json --json-out result.json
+```
+
+`--describe` lists every system key (with category and max level), item type (with English and German
+aliases) and pack type. A request looks like:
+
+```json
+{"schema": 1, "region": "eu",
+ "levels": {"amulette": 3, "schriftstein_1": 10},
+ "packs": {"Kampfkraft Paket": 400, "Kampfkraft Paket 2": 100},
+ "items": {"cave_key": 80, "Trainingstrank": 200},
+ "teamarbeit_roster": "1:0:2, 3:5:1",
+ "beam": 500}
+```
+
+The result has `ok`, `tempo`, `label`, `allocation` (pack type, choice, item, count), `systems`
+(start/end level, gain, items used), `inventory_used`, `summary_text` and `warnings`. Unknown systems,
+packs or items are listed in `warnings` instead of being dropped silently. Exit code 0 = ok, 2 = error
+(the JSON then has `ok: false` and `error`). Log lines go to stderr, so stdout is pure JSON.
+

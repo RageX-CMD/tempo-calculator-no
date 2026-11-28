@@ -172,7 +172,9 @@ def _build_joint_amulette_schriftsteine_targets(
                     single_cost,
                     single_gain,
                 )
-            if amulette_end != curr_amulette_level:
+            # Also when the amulet keeps its level: its % bonus still grows with the stones,
+            # and that tempo must be attributed (it used to be counted but in no summary).
+            if amulette_end != curr_amulette_level or a_gain > 1e-9:
                 summaries["amulette"] = UpgradeSummary(
                     amulette_system.display_name, curr_amulette_level, amulette_end, a_cost, a_gain
                 )
