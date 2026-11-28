@@ -7,7 +7,12 @@ import random
 
 import pytest
 
-from power_pack_optimizer import PackOption, _check_feasible_fast, _greedy_pack_allocation
+from power_pack_optimizer import (
+    PackOption,
+    _check_feasible_fast,
+    _feasibility_uses_heuristic,
+    _greedy_pack_allocation,
+)
 
 
 def _brute_feasible(
@@ -230,3 +235,29 @@ def test_brute_true_implies_fast(n_types: int, seed: int):
             f"false negative n_types={n_types} seed={seed} need={need} inv={inv}"
         )
     assert checked > 0, f"no brute-feasible instances sampled for n_types={n_types} seed={seed}"
+
+
+def _three_pack_opts() -> dict[str, list[PackOption]]:
+    return {
+        "PA": [PackOption("PA", "A x10", "a", 10)],
+        "PB": [PackOption("PB", "B x10", "b", 10)],
+        "PC": [PackOption("PC", "C x10", "c", 10)],
+    }
+
+
+def test_three_pack_brute_feasibility_does_not_set_heuristic_flag():
+    opts = _three_pack_opts()
+    inv = {"PA": 5, "PB": 5, "PC": 4}
+    flag: list[bool] = [False]
+    assert _check_feasible_fast({"a": 20.0}, inv, opts, heuristic_used=flag) is True
+    assert flag[0] is False
+    assert _feasibility_uses_heuristic(inv, opts) is False
+
+
+def test_three_pack_greedy_feasibility_sets_heuristic_flag():
+    opts = _three_pack_opts()
+    inv = {"PA": 5, "PB": 5, "PC": 5}
+    flag: list[bool] = [False]
+    _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
+    assert flag[0] is True
+    assert _feasibility_uses_heuristic(inv, opts) is True
