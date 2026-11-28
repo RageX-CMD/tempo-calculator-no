@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from tempo_calc.models import PackOption, PowerSystem
 
-ITEM_DISPLAY_NAMES: Dict[str, str] = {
+ITEM_DISPLAY_NAMES: dict[str, str] = {
     "training_potion": "Training Potion",
     "cave_key": "Cave Key",
     "secret_scroll_fragment": "Secret Scroll Fragments",
@@ -23,7 +23,7 @@ ITEM_DISPLAY_NAMES: Dict[str, str] = {
 }
 
 # German in-game names still accepted when typing items on the CLI.
-ITEM_NAME_ALIASES: Dict[str, str] = {
+ITEM_NAME_ALIASES: dict[str, str] = {
     "trainingstrank": "training_potion",
     "höhlenschlüssel": "cave_key",
     "hohlenschlussel": "cave_key",
@@ -57,7 +57,7 @@ def _item_display_name(item_type: str) -> str:
 
 # Pack options for each pack type. Each pack can be redeemed for exactly one reward.
 # Pack type names stay as in-game identifiers; reward labels use English display names.
-power_pack_type_options: Dict[str, List[PackOption]] = {
+power_pack_type_options: dict[str, list[PackOption]] = {
     "Kampfkraft Paket": [
         PackOption("Kampfkraft Paket", "Training Potion x25", "training_potion", 25),
         PackOption("Kampfkraft Paket", "Cave Key x20", "cave_key", 20),
@@ -97,16 +97,16 @@ power_pack_type_options: Dict[str, List[PackOption]] = {
 }
 
 
-def _item_aliases() -> Dict[str, str]:
+def _item_aliases() -> dict[str, str]:
     """EN: Map lowercased item ids and display/alias names to canonical item_type."""
-    aliases: Dict[str, str] = dict(ITEM_NAME_ALIASES)
+    aliases: dict[str, str] = dict(ITEM_NAME_ALIASES)
     for item_type, display in ITEM_DISPLAY_NAMES.items():
         aliases[item_type.lower()] = item_type
         aliases[display.lower()] = item_type
     return aliases
 
 
-def _resolve_item_type(token: str) -> Optional[str]:
+def _resolve_item_type(token: str) -> str | None:
     """EN: Accept an item id or known display/alias name; return canonical item_type or None."""
     key = str(token or "").strip().lower()
     if not key:

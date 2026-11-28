@@ -36,7 +36,7 @@ LOG_DIR = _writable_dir() / "logs"
 LOG_KEEP_RUNS = 20
 DEFAULT_REGION_ID = "eu"
 logger = logging.getLogger("tempo_optimizer")
-_FAULTHANDLER_STREAM: Optional[IO[str]] = None
+_FAULTHANDLER_STREAM: IO[str] | None = None
 
 try:
     import mysql.connector as mysql_connector
@@ -68,7 +68,7 @@ def _prune_old_logs() -> None:
         pass
 
 
-def _setup_logging(verbose: bool = False) -> Optional[Path]:
+def _setup_logging(verbose: bool = False) -> Path | None:
     """EN: Write a fresh log file for every run and mirror it to the console.
 
     Also enables faulthandler and installs exception hooks, so a hard crash during the
@@ -81,7 +81,7 @@ def _setup_logging(verbose: bool = False) -> Optional[Path]:
     während der Optimierung (Segfault, Speicherüberlauf, unbehandelter Fehler im
     GUI-Hintergrund-Thread) noch einen Traceback in der Logdatei hinterlässt.
     """
-    log_path: Optional[Path] = None
+    log_path: Path | None = None
     logger.setLevel(logging.DEBUG)
     logger.handlers.clear()
 

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import itertools
 import math
-from typing import Dict, List, Tuple
 
 from tempo_calc.models import PackOption
 from tempo_calc.settings import _pack_relevant_items_needed
@@ -11,8 +10,8 @@ _FEASIBILITY_HEURISTIC_PACK_LIMIT = 14
 
 
 def _feasibility_uses_heuristic(
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
 ) -> bool:
     """True when 3+ pack types use the greedy coverer instead of brute force."""
     usable = _usable_pack_inventory(pack_inventory, pack_type_options)
@@ -22,9 +21,9 @@ def _feasibility_uses_heuristic(
 
 
 def _build_yield_cache(
-    pack_type_options: Dict[str, List[PackOption]],
-) -> Dict[Tuple[str, str], Tuple[float, str]]:
-    cache: Dict[Tuple[str, str], Tuple[float, str]] = {}
+    pack_type_options: dict[str, list[PackOption]],
+) -> dict[tuple[str, str], tuple[float, str]]:
+    cache: dict[tuple[str, str], tuple[float, str]] = {}
     for ptype, opts in pack_type_options.items():
         for opt in opts:
             cache[(ptype, opt.item_type)] = (float(opt.item_count), opt.description)
@@ -32,19 +31,19 @@ def _build_yield_cache(
 
 
 def _cached_item_yield(
-    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None,
-    pack_type_options: Dict[str, List[PackOption]],
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None,
+    pack_type_options: dict[str, list[PackOption]],
     ptype: str,
     item: str,
-) -> Tuple[float, str]:
+) -> tuple[float, str]:
     if yield_cache is not None:
         return yield_cache.get((ptype, item), (0.0, ""))
     return _item_yield(pack_type_options, ptype, item)
 
 def _usable_pack_inventory(
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
-) -> Dict[str, int]:
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
+) -> dict[str, int]:
     """EN: Keep only pack types that have a positive count and known rewards.
 
     Zero-count extra packs must not change the optimizer (the 1-/2-pack solver is exact;
@@ -55,7 +54,7 @@ def _usable_pack_inventory(
     Extra-Pakete mit 0 Stück dürfen den Optimizer nicht umschalten (1-/2-Paket-Lösung ist
     exakt; der alte Fallback für mehr als zwei Arten war falsch).
     """
-    usable: Dict[str, int] = {}
+    usable: dict[str, int] = {}
     for ptype, count in pack_inventory.items():
         try:
             n = int(count)
@@ -68,21 +67,21 @@ def _usable_pack_inventory(
 
 
 def _cover_many_pack_types(
-    items_needed: Dict[str, float],
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
+    items_needed: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
     integer: bool,
-) -> Tuple[bool, Dict[Tuple[str, str], int]]:
+) -> tuple[bool, dict[tuple[str, str], int]]:
     """EN: Cover item demand with 3+ pack types by exclusive items first, then tightest source.
 
     DE: Deckt den Itembedarf mit 3+ Paketarten: zuerst exklusive Items, dann die knappste Quelle.
     """
     need = dict(_pack_relevant_items_needed(items_needed))
     stock = {ptype: float(count) for ptype, count in pack_inventory.items()}
-    allocation: Dict[Tuple[str, str], int] = {}
+    allocation: dict[tuple[str, str], int] = {}
 
-    def sources_for(item: str) -> List[Tuple[str, float, str, float]]:
-        found: List[Tuple[str, float, str, float]] = []
+    def sources_for(item: str) -> list[tuple[str, float, str, float]]:
+        found: list[tuple[str, float, str, float]] = []
         for ptype, avail in stock.items():
             if avail <= 1e-12:
                 continue
@@ -110,8 +109,8 @@ def _cover_many_pack_types(
         steps += 1
         if steps > 800:
             return False, {}
-        exclusive: List[Tuple[str, float, Tuple[str, float, str, float]]] = []
-        multi: List[Tuple[str, float, List[Tuple[str, float, str, float]]]] = []
+        exclusive: list[tuple[str, float, tuple[str, float, str, float]]] = []
+        multi: list[tuple[str, float, list[tuple[str, float, str, float]]]] = []
         for item, amount in list(need.items()):
             srcs = sources_for(item)
             if not srcs:
@@ -146,7 +145,7 @@ def _cover_many_pack_types(
     return True, {key: value for key, value in allocation.items() if value > 0}
 
 
-def _item_yield(pack_type_options: Dict[str, List[PackOption]], ptype: str, item: str) -> Tuple[float, str]:
+def _item_yield(pack_type_options: dict[str, list[PackOption]], ptype: str, item: str) -> tuple[float, str]:
     """EN: Return best (yield_count, description) for pack type + item, or (0, '') if none.
 
     DE: Gibt die beste (Menge, Beschreibung) für Paketart und Item zurück, sonst (0, '').
@@ -161,16 +160,16 @@ def _item_yield(pack_type_options: Dict[str, List[PackOption]], ptype: str, item
 
 
 def _brute_pack_assignment_feasible(
-    items_needed: Dict[str, float],
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
+    items_needed: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
 ) -> bool:
     """Exact feasibility by enumerating each physical pack's reward choice (tiny instances only)."""
     needed = {k: float(v) for k, v in _pack_relevant_items_needed(items_needed).items()}
     if not needed:
         return True
 
-    units: List[List[PackOption]] = []
+    units: list[list[PackOption]] = []
     for ptype, count in pack_inventory.items():
         if count <= 0:
             continue
@@ -186,7 +185,7 @@ def _brute_pack_assignment_feasible(
         return False
 
     for choices in itertools.product(*[range(len(opts)) for opts in units]):
-        got: Dict[str, float] = {}
+        got: dict[str, float] = {}
         for unit_opts, idx in zip(units, choices, strict=True):
             option = unit_opts[idx]
             got[option.item_type] = got.get(option.item_type, 0.0) + option.item_count
@@ -196,11 +195,11 @@ def _brute_pack_assignment_feasible(
 
 
 def _check_feasible_one_pack(
-    needed_items: Dict[str, float],
+    needed_items: dict[str, float],
     ptype: str,
     avail: int,
-    pack_type_options: Dict[str, List[PackOption]],
-    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None = None,
+    pack_type_options: dict[str, list[PackOption]],
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None = None,
 ) -> bool:
     used = 0
     for item, need in needed_items.items():
@@ -212,21 +211,21 @@ def _check_feasible_one_pack(
 
 
 def _allocate_two_pack_types(
-    needed_items: Dict[str, float],
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
+    needed_items: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
     pA: str,
     pB: str,
     *,
-    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None = None,
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None = None,
     build_allocation: bool,
-) -> Tuple[bool, Dict[Tuple[str, str], int]]:
+) -> tuple[bool, dict[tuple[str, str], int]]:
     """Integer two-pool cover; greedy water-fill + ceil + repair (shared by fast check and allocator)."""
     availA = float(pack_inventory[pA])
-    allocation: Dict[Tuple[str, str], int] = {}
+    allocation: dict[tuple[str, str], int] = {}
 
-    used_a: Dict[str, float] = {}
-    dual_items: List[Tuple[float, float, str]] = []
+    used_a: dict[str, float] = {}
+    dual_items: list[tuple[float, float, str]] = []
 
     for item, need in needed_items.items():
         yA, _ = _cached_item_yield(yield_cache, pack_type_options, pA, item)
@@ -245,7 +244,7 @@ def _allocate_two_pack_types(
 
     remaining_a = availA - sum(used_a.values())
     dual_items.sort(key=lambda entry: entry[0], reverse=True)
-    dual_a_used: Dict[str, float] = {}
+    dual_a_used: dict[str, float] = {}
     for _rate, max_useful_a, item in dual_items:
         use_a = min(remaining_a, max_useful_a) if remaining_a > 0 else 0.0
         dual_a_used[item] = use_a
@@ -253,8 +252,8 @@ def _allocate_two_pack_types(
 
     total_a = 0
     total_b = 0
-    pending_b: Dict[Tuple[str, str], int] = {}
-    item_a_packs: Dict[str, int] = {}
+    pending_b: dict[tuple[str, str], int] = {}
+    item_a_packs: dict[str, int] = {}
 
     for item, need in needed_items.items():
         yA, descA = _cached_item_yield(yield_cache, pack_type_options, pA, item)
@@ -317,9 +316,9 @@ def _allocate_two_pack_types(
 
 
 def _check_feasible_fast(
-    items_needed: Dict[str, float],
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
+    items_needed: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
 ) -> bool:
     """EN: Fast feasibility check: can `items_needed` be covered by the available packs?
 
@@ -361,17 +360,26 @@ def _check_feasible_fast(
     needed_items = _pack_relevant_items_needed(items_needed)
     if not needed_items:
         return True
+    yield_cache = _build_yield_cache(pack_type_options)
 
     if len(pack_types) <= 1:
         ptype = pack_types[0] if pack_types else None
         if ptype is None:
             return False
-        return _check_feasible_one_pack(needed_items, ptype, int(pack_inventory[ptype]), pack_type_options)
+        return _check_feasible_one_pack(
+            needed_items, ptype, int(pack_inventory[ptype]), pack_type_options, yield_cache
+        )
 
     if len(pack_types) == 2:
         pA, pB = pack_types
         ok, _ = _allocate_two_pack_types(
-            needed_items, pack_inventory, pack_type_options, pA, pB, build_allocation=False
+            needed_items,
+            pack_inventory,
+            pack_type_options,
+            pA,
+            pB,
+            yield_cache=yield_cache,
+            build_allocation=False,
         )
         return ok
 
@@ -380,10 +388,10 @@ def _check_feasible_fast(
 
 
 def _greedy_pack_allocation(
-    items_needed: Dict[str, float],
-    pack_inventory: Dict[str, int],
-    pack_type_options: Dict[str, List[PackOption]],
-) -> Tuple[bool, Dict[Tuple[str, str], int]]:
+    items_needed: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
+) -> tuple[bool, dict[tuple[str, str], int]]:
     """EN: Build one concrete, integer pack allocation satisfying `items_needed`.
 
     Uses the same greedy water-filling idea as `_check_feasible_fast`, then rounds to
@@ -400,9 +408,10 @@ def _greedy_pack_allocation(
     pack_inventory = _usable_pack_inventory(pack_inventory, pack_type_options)
     pack_types = list(pack_inventory.keys())
     needed_items = _pack_relevant_items_needed(items_needed)
-    allocation: Dict[Tuple[str, str], int] = {}
+    allocation: dict[tuple[str, str], int] = {}
     if not needed_items:
         return True, allocation
+    yield_cache = _build_yield_cache(pack_type_options)
 
     if len(pack_types) <= 1:
         ptype = pack_types[0] if pack_types else None
@@ -410,10 +419,10 @@ def _greedy_pack_allocation(
             return False, {}
         used_total = 0
         for item, need in needed_items.items():
-            y, desc = _item_yield(pack_type_options, ptype, item)
+            y, desc = _cached_item_yield(yield_cache, pack_type_options, ptype, item)
             if y <= 0:
                 return False, {}
-            use = math.ceil(need / y)
+            use = math.ceil(need / y - 1e-12)
             used_total += use
             if use > 0:
                 allocation[(ptype, desc)] = allocation.get((ptype, desc), 0) + use
@@ -426,6 +435,12 @@ def _greedy_pack_allocation(
 
     pA, pB = pack_types
     return _allocate_two_pack_types(
-        needed_items, pack_inventory, pack_type_options, pA, pB, build_allocation=True
+        needed_items,
+        pack_inventory,
+        pack_type_options,
+        pA,
+        pB,
+        yield_cache=yield_cache,
+        build_allocation=True,
     )
 

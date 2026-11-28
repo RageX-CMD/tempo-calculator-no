@@ -6,7 +6,6 @@ from dataclasses import replace
 
 import pytest
 
-import power_pack_optimizer as opt
 from tempo_calc.models import LevelRequirement, OptimizerInput, PackOption, PowerSystem
 from tempo_calc.optimizer import optimize_pack_allocation
 

@@ -25,16 +25,14 @@ from tempo_calc.items import (
     _resolve_item_type,
     power_pack_type_options,
 )
+from tempo_calc import models
 from tempo_calc.models import (
     OptimizerInput,
     PackOption,
     PowerSystem,
     TEAMARBEIT_COST_PER_NODE,
     TEAMARBEIT_LEVEL_CONFIG,
-    current_levels,
     power_pack_inventory,
-    power_systems,
-    teamarbeit_roster,
 )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
 from tempo_calc.paths import _setup_logging, logger
@@ -181,7 +179,6 @@ def main() -> None:
 
     Ohne --kraft1/--kraft2/--pack/--item/--no-gui öffnet sich die Oberfläche.
     """
-    global power_systems, raw_power_systems, current_levels, teamarbeit_roster
     args = parse_args()
     log_path = _setup_logging(verbose=args.verbose)
     logger.debug("Arguments: %s", redact_for_log(vars(args)))
@@ -195,13 +192,13 @@ def main() -> None:
         "database": args.mysql_database,
     }
 
-    def _load_from_sources(region_id: str) -> Tuple[List[PowerSystem], Dict[str, List[PackOption]]]:
+    def _load_from_sources(region_id: str) -> tuple[list[PowerSystem], dict[str, list[PackOption]]]:
         """EN: Load systems and pack types for one region (or CSV/MySQL/override dump).
 
         DE: Lädt Systeme und Paketarten für eine Region (oder CSV/MySQL/expliziten Dump).
         """
         loaded_packs = dict(power_pack_type_options)
-        loaded_systems: List[PowerSystem] = []
+        loaded_systems: list[PowerSystem] = []
         if args.use_mysql:
             loaded_systems = _localize_power_systems(_build_power_systems_from_mysql(mysql_config))
             return loaded_systems, _localize_pack_options(
@@ -239,12 +236,11 @@ def main() -> None:
     profile_data = profiles.get(active_profile_name, {})
     region_id = args.region or _profile_region_id(profile_data)
 
-    def _apply_profile_and_data(region_id: str) -> Tuple[Dict[str, int], Dict[str, List[PackOption]], Dict[str, int]]:
+    def _apply_profile_and_data(region_id: str) -> tuple[dict[str, int], dict[str, list[PackOption]], dict[str, int]]:
         """EN: Reload systems for the region and apply the active profile inventories.
 
         DE: Lädt Systeme der Region neu und setzt Inventare aus dem aktiven Profil.
         """
-        global power_systems, raw_power_systems, current_levels, teamarbeit_roster
         settings_now = _load_user_settings()
         profiles_now = settings_now.get("profiles", {})
         active_name = settings_now.get("active_profile", "Default")
@@ -253,15 +249,21 @@ def main() -> None:
         if region_id:
             effective_region = region_id
         loaded_systems, loaded_packs = _load_from_sources(effective_region)
-        power_systems = _expand_schriftstein_systems(loaded_systems)
-        raw_power_systems = power_systems
+        # Mutate shared module lists/dicts in place so importers (GUI, tests) keep the same objects.
+        expanded = _expand_schriftstein_systems(loaded_systems)
+        models.power_systems.clear()
+        models.power_systems.extend(expanded)
+        models.raw_power_systems.clear()
+        models.raw_power_systems.extend(expanded)
         logger.info("Region: %s (%s)", _region_display_name(effective_region), effective_region)
-        logger.debug("Loaded %d tempo systems", len(power_systems))
+        logger.debug("Loaded %d tempo systems", len(models.power_systems))
         _ensure_teamarbeit_config()
         profile_levels = _migrate_schriftstein_levels({k: int(v) for k, v in pdata.get("levels", {}).items()})
         if profile_levels:
-            current_levels = {**current_levels, **profile_levels}
-        teamarbeit_roster = _load_teamarbeit_roster_from_profile(pdata)
+            models.current_levels.clear()
+            models.current_levels.update({**models.DEFAULT_CURRENT_LEVELS, **profile_levels})
+        models.teamarbeit_roster.clear()
+        models.teamarbeit_roster.update(_load_teamarbeit_roster_from_profile(pdata))
         pack_inventory = dict(power_pack_inventory)
         pack_inventory.update({k: int(v) for k, v in pdata.get("pack_inventory", {}).items()})
         for ptype in loaded_packs:
@@ -335,7 +337,7 @@ def main() -> None:
                 break
         return
 
-    if not power_systems:
+    if not models.power_systems:
         logger.error("No tempo system data for region '%s'. Aborting.", region_id)
         return
 
@@ -343,8 +345,8 @@ def main() -> None:
     logger.info("=" * 55)
     logger.info("Region: %s", _region_display_name(region_id))
     logger.info("Current tempo system levels:")
-    for system in power_systems:
-        logger.info("  - %s: Level %d", system.display_name, current_levels.get(system.name, 0))
+    for system in models.power_systems:
+        logger.info("  - %s: Level %d", system.display_name, models.current_levels.get(system.name, 0))
     logger.info("")
     logger.info("Pack inventory:")
     for pack_type, count in pack_inventory.items():
@@ -359,9 +361,9 @@ def main() -> None:
 
     try:
         opt_in = OptimizerInput(
-            systems=tuple(power_systems),
-            current_levels=dict(current_levels),
-            roster=dict(teamarbeit_roster),
+            systems=tuple(models.power_systems),
+            current_levels=dict(models.current_levels),
+            roster=dict(models.teamarbeit_roster),
             pack_inventory=dict(pack_inventory),
             pack_options=pack_type_options,
             item_inventory=dict(item_inventory),

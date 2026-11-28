@@ -76,13 +76,13 @@ def _teamarbeit_position_before(level: int, step: int, target_level: int, target
     return step < target_step
 
 
-def _legacy_teamarbeit_levels_to_roster(level_counts: Dict[int, int]) -> Dict[Tuple[int, int], int]:
+def _legacy_teamarbeit_levels_to_roster(level_counts: dict[int, int]) -> dict[tuple[int, int], int]:
     """EN: Convert old profile format (completed level -> count) to a (level, step) roster.
 
     DE: Wandelt das alte Profilformat (abgeschlossenes Level -> Anzahl) in eine
     (Level, Step)-Aufstellung um.
     """
-    roster: Dict[Tuple[int, int], int] = {}
+    roster: dict[tuple[int, int], int] = {}
     for completed_level, count in level_counts.items():
         if count <= 0:
             continue
@@ -96,7 +96,7 @@ def _legacy_teamarbeit_levels_to_roster(level_counts: Dict[int, int]) -> Dict[Tu
     return roster
 
 
-def _parse_teamarbeit_roster(text: str) -> Dict[Tuple[int, int], int]:
+def _parse_teamarbeit_roster(text: str) -> dict[tuple[int, int], int]:
     """EN: Parse 'level:step:count' entries (e.g. '3:5:2, 1:0:1').
 
     Legacy 'level:count' (without step) is still accepted and mapped to the start
@@ -107,7 +107,7 @@ def _parse_teamarbeit_roster(text: str) -> Dict[Tuple[int, int], int]:
     Das alte Format 'level:anzahl' (ohne Step) wird weiterhin akzeptiert und auf den
     Anfang des nächsten unfertigen Levels abgebildet.
     """
-    result: Dict[Tuple[int, int], int] = {}
+    result: dict[tuple[int, int], int] = {}
     if not text:
         return result
     for chunk in text.split(","):
@@ -146,7 +146,7 @@ def _parse_teamarbeit_roster(text: str) -> Dict[Tuple[int, int], int]:
     return result
 
 
-def _format_teamarbeit_roster(roster: Dict[Tuple[int, int], int]) -> str:
+def _format_teamarbeit_roster(roster: dict[tuple[int, int], int]) -> str:
     """EN: Render a roster back into the 'level:step:count' text shown in the GUI.
 
     DE: Wandelt eine Aufstellung zurück in den Text 'level:step:anzahl' für die Oberfläche.
@@ -158,14 +158,14 @@ def _format_teamarbeit_roster(roster: Dict[Tuple[int, int], int]) -> str:
     )
 
 
-def _load_teamarbeit_roster_from_profile(profile_data: Dict) -> Dict[Tuple[int, int], int]:
+def _load_teamarbeit_roster_from_profile(profile_data: dict) -> dict[tuple[int, int], int]:
     """EN: Read the Teamarbeit roster from a saved profile, converting the legacy format.
 
     DE: Liest die Teamarbeit-Aufstellung aus einem gespeicherten Profil und wandelt dabei
     das alte Format um.
     """
     if profile_data.get("teamarbeit_roster"):
-        roster: Dict[Tuple[int, int], int] = {}
+        roster: dict[tuple[int, int], int] = {}
         for key, value in profile_data["teamarbeit_roster"].items():
             level_str, step_str = str(key).split(":", 1)
             roster[(int(level_str), int(step_str))] = int(value)
@@ -177,7 +177,7 @@ def _load_teamarbeit_roster_from_profile(profile_data: Dict) -> Dict[Tuple[int, 
     return {}
 
 
-def _serialize_teamarbeit_roster(roster: Dict[Tuple[int, int], int]) -> Dict[str, int]:
+def _serialize_teamarbeit_roster(roster: dict[tuple[int, int], int]) -> dict[str, int]:
     """EN: Turn a roster into JSON-friendly keys ("level:step") for user_settings.json.
 
     DE: Wandelt eine Aufstellung in JSON-taugliche Schlüssel ("level:step") für

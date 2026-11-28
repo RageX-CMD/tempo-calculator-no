@@ -133,10 +133,10 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     region_names = {str(entry.get("id")): str(entry.get("name") or entry.get("id")) for entry in region_registry.get("regions", [])}
     loaded_region_id = _profile_region_id(profiles.get(active_profile.get(), {}))
 
-    current_level_vars: Dict[str, tk.StringVar] = {}
-    pack_vars: Dict[str, tk.StringVar] = {}
-    item_vars: Dict[str, tk.StringVar] = {}
-    field_entries: Dict[str, tk.Entry] = {}
+    current_level_vars: dict[str, tk.StringVar] = {}
+    pack_vars: dict[str, tk.StringVar] = {}
+    item_vars: dict[str, tk.StringVar] = {}
+    field_entries: dict[str, tk.Entry] = {}
     teamarbeit_var: tk.StringVar = tk.StringVar(value="")
     teamarbeit_entry_ref: list[tk.Entry | None] = [None]
     region_name_to_id = {name: rid for rid, name in region_names.items()}
@@ -156,7 +156,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         for entry in field_entries.values():
             _set_entry_valid(entry, True)
 
-    def _collect_gui_settings() -> Tuple[Dict[str, int], Dict[str, int], Dict[str, int]]:
+    def _collect_gui_settings() -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
         """EN: Read all input fields; raises ValueError after reporting an invalid entry.
 
         DE: Liest alle Eingabefelder; löst ValueError aus, nachdem ein ungültiger Wert
@@ -212,7 +212,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         }
         return gui_current_levels, gui_pack_inventory, gui_item_inventory
 
-    def _collect_teamarbeit_roster() -> Dict[Tuple[int, int], int]:
+    def _collect_teamarbeit_roster() -> dict[tuple[int, int], int]:
         """EN: Parse the Teamarbeit input field and report a malformed entry.
 
         DE: Liest das Teamarbeit-Feld und meldet eine fehlerhafte Eingabe.
@@ -438,8 +438,8 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     content.grid_rowconfigure(0, weight=1)
     content.grid_columnconfigure(0, weight=1)
 
-    pages: Dict[str, tk.Frame] = {}
-    nav_items: Dict[str, Tuple[tk.Frame, tk.Label]] = {}
+    pages: dict[str, tk.Frame] = {}
+    nav_items: dict[str, tuple[tk.Frame, tk.Label]] = {}
     active_page = {"name": ""}
 
     def _select_page(name: str) -> None:
@@ -510,7 +510,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     visible_categories = tuple(
         category for category in category_order if category != "Teamwork" or has_teamarbeit
     )
-    systems_by_category: Dict[str, List[PowerSystem]] = {category: [] for category in category_order}
+    systems_by_category: dict[str, list[PowerSystem]] = {category: [] for category in category_order}
     for system in power_systems:
         if system.name == "teamarbeit" or system.name in EXCLUDED_SYSTEMS:
             continue
@@ -649,7 +649,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     )
     packs_body.grid_columnconfigure(1, weight=1)
 
-    item_types_for_gui = _get_relevant_item_types()
+    item_types_for_gui = _get_relevant_item_types(list(power_systems))
     items_body = _make_card(
         packs_page,
         "Item inventory",
@@ -796,11 +796,11 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         status_dot.configure(fg=color)
 
     def _show_results(
-        gui_pack_inventory: Dict[str, int],
-        optimal_allocation: Dict[Tuple[str, str], int],
+        gui_pack_inventory: dict[str, int],
+        optimal_allocation: dict[tuple[str, str], int],
         optimal_gain: float,
-        optimal_summaries: Dict[str, UpgradeSummary],
-        inventory_used: Optional[Dict[str, float]] = None,
+        optimal_summaries: dict[str, UpgradeSummary],
+        inventory_used: dict[str, float] | None = None,
         optimization_meta=None,
     ) -> None:
         """EN: Show the finished result: KPI tiles, text output, exports, status.

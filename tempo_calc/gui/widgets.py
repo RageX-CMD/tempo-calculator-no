@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from tempo_calc.gui.theme import (
     UI_ACCENT,
     UI_ACCENT_BLUE,
@@ -18,6 +20,14 @@ from tempo_calc.gui.theme import (
     UI_SIDEBAR_ACTIVE,
     UI_TEXT,
 )
+from tempo_calc.items import (
+    ITEM_DISPLAY_NAMES,
+    _item_display_name,
+    _pack_option_description,
+    power_pack_type_options,
+)
+from tempo_calc.models import PackOption
+from tempo_calc.settings import _show_error
 
 try:
     import tkinter as tk
@@ -269,8 +279,8 @@ def _make_scrollable_area(parent: tk.Widget) -> tk.Frame:
 
 
 def _prompt_custom_pack_dialog(
-    parent: tk.Widget, reserved_names: Optional[Sequence[str]] = None
-) -> Optional[Tuple[str, List[PackOption]]]:
+    parent: tk.Widget, reserved_names: Sequence[str] | None = None
+) -> tuple[str, list[PackOption]] | None:
     """EN: Dialog to name a pack and enter reward counts per known item.
 
     DE: Dialog für Paketnamen und Belohnungsmengen je bekanntem Item.
@@ -282,7 +292,7 @@ def _prompt_custom_pack_dialog(
     dialog.grab_set()
     dialog.geometry("560x640")
 
-    result: Dict[str, Optional[Tuple[str, List[PackOption]]]] = {"value": None}
+    result: dict[str, tuple[str, list[PackOption]] | None] = {"value": None}
 
     tk.Label(
         dialog,
@@ -307,7 +317,7 @@ def _prompt_custom_pack_dialog(
     name_var = tk.StringVar()
     _make_entry(name_row, name_var, 36).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-    item_vars: Dict[str, tk.StringVar] = {}
+    item_vars: dict[str, tk.StringVar] = {}
     list_host = tk.Frame(dialog, bg=UI_PANEL)
     list_host.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
     inner = _make_scrollable_area(list_host)
@@ -338,7 +348,7 @@ def _prompt_custom_pack_dialog(
         if pack_name in blocked:
             _show_error("Original packs cannot be overwritten. Choose a new name.")
             return
-        options: List[PackOption] = []
+        options: list[PackOption] = []
         for item_type, var in item_vars.items():
             raw = var.get().strip()
             if not raw:

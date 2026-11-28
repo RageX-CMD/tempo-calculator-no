@@ -10,7 +10,7 @@ def _region_has_data(region_id: str) -> bool:
     """True when regions.json points at an existing SQL dump for this region."""
     return _region_db_path(region_id) is not None
 
-def _load_region_registry() -> Dict:
+def _load_region_registry() -> dict:
     """EN: Read regions.json (id, display name, optional SQL dump path).
 
     DE: Liest regions.json (id, Anzeigename, optionaler SQL-Dump).
@@ -32,7 +32,7 @@ def _load_region_registry() -> Dict:
         return fallback
 
 
-def _region_by_id(region_id: str) -> Optional[Dict]:
+def _region_by_id(region_id: str) -> dict | None:
     """EN: Look up one region entry, or None.
 
     DE: Findet einen Regionseintrag oder None.
@@ -55,7 +55,7 @@ def _region_display_name(region_id: str) -> str:
     return region_id or DEFAULT_REGION_ID
 
 
-def _region_db_path(region_id: str) -> Optional[Path]:
+def _region_db_path(region_id: str) -> Path | None:
     """EN: Path to the region's SQL dump, or None if that region has no data yet.
 
     DE: Pfad zum SQL-Dump der Region, oder None wenn noch keine Daten da sind.
@@ -69,7 +69,7 @@ def _region_db_path(region_id: str) -> Optional[Path]:
     return _resource_dir() / str(db_name)
 
 
-def _profile_region_id(profile_data: Dict) -> str:
+def _profile_region_id(profile_data: dict) -> str:
     """EN: Region stored on a profile, defaulting to Europe."""
     region_id = str(profile_data.get("region") or DEFAULT_REGION_ID).strip()
     if _region_by_id(region_id) is None:

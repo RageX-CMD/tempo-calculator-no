@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from tempo_calc.models import (
     TEAMARBEIT_COST_PER_NODE,
     TEAMARBEIT_LEVEL_CONFIG,
@@ -8,12 +10,13 @@ from tempo_calc.models import (
 )
 from tempo_calc.teamarbeit import _teamarbeit_position_before
 
-def _cumulative_cost(system: PowerSystem, from_level: int, to_level: int) -> Dict[str, float]:
+
+def _cumulative_cost(system: PowerSystem, from_level: int, to_level: int) -> dict[str, float]:
     """EN: Total item cost to go from `from_level` up to `to_level`.
 
     DE: Gesamte Item-Kosten für den Weg von `from_level` bis `to_level`.
     """
-    cost: Dict[str, float] = {}
+    cost: dict[str, float] = {}
     for req in system.levels:
         if from_level < req.level <= to_level:
             for opt in req.cost_options:  # Amulette/Schriftsteine only have one cost option per level
@@ -31,8 +34,8 @@ def _cumulative_gain(system: PowerSystem, level: int) -> float:
 
 
 def _pareto_prune(
-    entries: List[Tuple[Dict[str, float], float, object]], item_types: Sequence[str]
-) -> List[Tuple[Dict[str, float], float, object]]:
+    entries: list[tuple[dict[str, float], float, object]], item_types: Sequence[str]
+) -> list[tuple[dict[str, float], float, object]]:
     """EN: Drop every (cost, gain, payload) entry that another entry beats on both cost and gain.
 
     Sorting by the cost vector guarantees a dominating entry is always seen before the
@@ -46,15 +49,15 @@ def _pareto_prune(
     behaltenen Einträge geprüft werden.
     """
 
-    def vec(cost: Dict[str, float]) -> Tuple[float, ...]:
+    def vec(cost: dict[str, float]) -> tuple[float, ...]:
         """EN: Cost dict as a fixed-order tuple, so entries can be compared directly.
 
-        DE: Kosten-Dict als Tupel in fester Reihenfolge, damit Einträge vergleichbar sind.
+        DE: Kosten-dict als Tupel in fester Reihenfolge, damit Einträge vergleichbar sind.
         """
         return tuple(cost.get(item, 0.0) for item in item_types)
 
     ordered = sorted(entries, key=lambda entry: (vec(entry[0]), -entry[1]))
-    kept: List[Tuple[Tuple[float, ...], float, Tuple[Dict[str, float], float, object]]] = []
+    kept: list[tuple[tuple[float, ...], float, tuple[dict[str, float], float, object]]] = []
     for entry in ordered:
         candidate_vec = vec(entry[0])
         candidate_gain = entry[1]
@@ -68,11 +71,11 @@ def _pareto_prune(
 
 
 def _build_joint_amulette_schriftsteine_targets(
-    schrift_systems: List[PowerSystem],
+    schrift_systems: list[PowerSystem],
     amulette_system: PowerSystem,
-    curr_schrift_levels: Dict[str, int],
+    curr_schrift_levels: dict[str, int],
     curr_amulette_level: int,
-) -> List[Tuple[float, Dict[str, float], Dict[str, UpgradeSummary]]]:
+) -> list[tuple[float, dict[str, float], dict[str, UpgradeSummary]]]:
     """EN: Amulette's tempo bonus is a percentage of the *combined* tempo of all five
     Schriftsteine, so the six systems can't be optimized independently - the value of an
     Amulette level depends on where the stones end up, and the value of a stone level
@@ -101,7 +104,7 @@ def _build_joint_amulette_schriftsteine_targets(
     )
 
     # Each frontier entry: (combined cost, combined tempo gain, {system name: (end level, cost, gain)}).
-    frontier: List[Tuple[Dict[str, float], float, object]] = [({}, 0.0, {})]
+    frontier: list[tuple[dict[str, float], float, object]] = [({}, 0.0, {})]
     for system in schrift_systems:
         curr_level = curr_schrift_levels.get(system.name, 0)
         base_gain = _cumulative_gain(system, curr_level)
@@ -117,7 +120,7 @@ def _build_joint_amulette_schriftsteine_targets(
                 )
             )
 
-        candidates: List[Tuple[Dict[str, float], float, object]] = []
+        candidates: list[tuple[dict[str, float], float, object]] = []
         for cost, gain, upgrades in frontier:
             for end_level, stone_cost, stone_gain in stone_options:
                 merged_cost = dict(cost)
@@ -145,7 +148,7 @@ def _build_joint_amulette_schriftsteine_targets(
     )
     base_amulette_bonus = amulette_cum_pct(curr_amulette_level) / 100.0 * base_schrift_total
 
-    combinations: List[Tuple[Dict[str, float], float, object]] = []
+    combinations: list[tuple[dict[str, float], float, object]] = []
     for stone_cost, stone_gain, stone_upgrades in frontier:
         end_schrift_total = base_schrift_total + stone_gain
 
@@ -156,11 +159,11 @@ def _build_joint_amulette_schriftsteine_targets(
             a_cost = _cumulative_cost(amulette_system, curr_amulette_level, amulette_end)
             a_gain = amulette_cum_pct(amulette_end) / 100.0 * end_schrift_total - base_amulette_bonus
 
-            combined_cost: Dict[str, float] = dict(stone_cost)
+            combined_cost: dict[str, float] = dict(stone_cost)
             for item_type, count in a_cost.items():
                 combined_cost[item_type] = combined_cost.get(item_type, 0.0) + count
 
-            summaries: Dict[str, UpgradeSummary] = {}
+            summaries: dict[str, UpgradeSummary] = {}
             for system in schrift_systems:
                 upgrade = stone_upgrades.get(system.name)
                 if upgrade is None:
@@ -181,7 +184,7 @@ def _build_joint_amulette_schriftsteine_targets(
             combinations.append((combined_cost, stone_gain + a_gain, summaries))
 
     joint_items = sorted(set(stone_items) | {item for cost, _gain, _s in combinations for item in cost})
-    targets: List[Tuple[float, Dict[str, float], Dict[str, UpgradeSummary]]] = [(0.0, {}, {})]
+    targets: list[tuple[float, dict[str, float], dict[str, UpgradeSummary]]] = [(0.0, {}, {})]
     for cost, gain, summaries in _pareto_prune(combinations, joint_items):
         targets.append((gain, cost, summaries))
     return targets
@@ -246,7 +249,7 @@ def _build_teamarbeit_targets(
     return targets
 
 
-def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[float, Dict[str, float], UpgradeSummary]]:
+def _build_system_targets(system: PowerSystem, curr_lvl: int) -> list[tuple[float, dict[str, float], UpgradeSummary]]:
     """EN: Build (gain, cost, summary) targets for every level the given system could be
     upgraded to from curr_lvl, including every intermediate stopping point.
 
@@ -273,21 +276,21 @@ def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[floa
     neuen "extremen" Kompromisspunkt hinzufügen kann.
     """
     remaining_levels = [req for req in system.levels if req.level > curr_lvl]
-    targets: List[Tuple[float, Dict[str, float], UpgradeSummary]] = [(0.0, {}, None)]
+    targets: list[tuple[float, dict[str, float], UpgradeSummary]] = [(0.0, {}, None)]
     if not remaining_levels:
         return targets
 
     local_items = sorted({item for req in remaining_levels for opt in req.cost_options for item in opt})
     n_local = len(local_items)
 
-    def vec_key(cost: Dict[str, float]) -> Tuple[float, ...]:
+    def vec_key(cost: dict[str, float]) -> tuple[float, ...]:
         """EN: Cost dict -> tuple in fixed item order, usable as a set key.
 
-        DE: Kosten-Dict -> Tupel in fester Item-Reihenfolge, als Set-Schlüssel nutzbar.
+        DE: Kosten-dict -> Tupel in fester Item-Reihenfolge, als Set-Schlüssel nutzbar.
         """
         return tuple(cost.get(item, 0.0) for item in local_items)
 
-    def vec_to_dict(vec: Tuple[float, ...]) -> Dict[str, float]:
+    def vec_to_dict(vec: tuple[float, ...]) -> dict[str, float]:
         """EN: Reverse of vec_key(); zero entries are left out.
 
         DE: Umkehrung von vec_key(); Nullwerte werden weggelassen.

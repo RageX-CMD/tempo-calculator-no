@@ -13,7 +13,7 @@ from tempo_calc.data.csv_loader import _read_csv
 
 __all__ = ["_read_csv"]
 from tempo_calc.models import LevelRequirement, PackOption, PowerSystem
-from tempo_calc.paths import DEFAULT_SQLITE_DUMP_PATH, _resource_dir, logger
+from tempo_calc.paths import _resource_dir
 from tempo_calc.settings import _parse_float, _parse_int, _parse_target_level
 
 def _load_amulette(path: Path) -> PowerSystem:
@@ -57,12 +57,12 @@ def _load_myoboku_system(path: Path, system_name: str, display_name: str, item_t
     return PowerSystem(name=system_name, display_name=display_name, levels=levels)
 
 
-SECRET_SCROLL_UNITS: Dict[str, int] = {
+SECRET_SCROLL_UNITS: dict[str, int] = {
     "geheimrolle_kampffahig": 6,
     "geheimrolle_wunderhande": 5,
 }
 DEFAULT_SECRET_SCROLL_UNITS = 7
-REDUCED_SECRET_SCROLL_GAINS: Dict[int, float] = {
+REDUCED_SECRET_SCROLL_GAINS: dict[int, float] = {
     2: 16.0,
     3: 18.0,
     4: 20.0,
@@ -91,7 +91,7 @@ REDUCED_SECRET_SCROLL_SYSTEMS = frozenset(
         "geheimrolle_starker_korper",
     }
 )
-SECRET_SCROLL_SYSTEMS: Tuple[Tuple[str, str], ...] = (
+SECRET_SCROLL_SYSTEMS: tuple[tuple[str, str], ...] = (
     ("geheimrolle_detonation", "Geheimrolle: Detonation"),
     ("geheimrolle_zerstorungsmacht", "Geheimrolle: Zerstörungsmacht"),
     ("geheimrolle_todlicher_angriff", "Geheimrolle: Tödlicher Angriff"),
@@ -145,7 +145,7 @@ def _load_geheimrollen(path: Path) -> PowerSystem:
     """
     rows = _read_csv(path)
     levels = []
-    previous_costs: Dict[str, float] = {}
+    previous_costs: dict[str, float] = {}
     for row in rows:
         level_field = str(row.get("Level", "")).strip()
         if not level_field.isdigit():
@@ -166,7 +166,7 @@ def _load_geheimrollen(path: Path) -> PowerSystem:
     return PowerSystem(name="geheimrollen", display_name="Secret Scrolls", levels=levels)
 
 
-def _expand_geheimrolle_systems(template: PowerSystem) -> List[PowerSystem]:
+def _expand_geheimrolle_systems(template: PowerSystem) -> list[PowerSystem]:
     """EN: Copy the shared scroll curve onto every individual secret scroll.
 
     Fragment costs are scaled by scroll units (default 7). A few scrolls also use a
@@ -174,13 +174,13 @@ def _expand_geheimrolle_systems(template: PowerSystem) -> List[PowerSystem]:
     """
     if not template.levels:
         return []
-    expanded: List[PowerSystem] = []
+    expanded: list[PowerSystem] = []
     for name, display_name in SECRET_SCROLL_SYSTEMS:
         units = SECRET_SCROLL_UNITS.get(name, DEFAULT_SECRET_SCROLL_UNITS)
-        levels: List[LevelRequirement] = []
+        levels: list[LevelRequirement] = []
         for req in template.levels:
             gain = REDUCED_SECRET_SCROLL_GAINS.get(req.level, req.speed_gain) if name in REDUCED_SECRET_SCROLL_SYSTEMS else req.speed_gain
-            cost_options: List[Dict[str, float]] = []
+            cost_options: list[dict[str, float]] = []
             for option in req.cost_options:
                 scaled = dict(option)
                 if "secret_scroll_fragment" in scaled:
@@ -193,7 +193,7 @@ def _expand_geheimrolle_systems(template: PowerSystem) -> List[PowerSystem]:
 
 
 # Red spirit tracks share the same level curve as the legacy aggregate `geister` system.
-RED_GEIST_SPIRITS: Tuple[Tuple[str, str], ...] = (
+RED_GEIST_SPIRITS: tuple[tuple[str, str], ...] = (
     ("geist_kurama_jung", "Kurama [Young]"),
     ("geist_shima", "Shima"),
     ("geist_grosse_spinne", "Giant Spider"),
@@ -209,7 +209,7 @@ RED_GEIST_SPIRITS: Tuple[Tuple[str, str], ...] = (
     ("geist_hai", "Hai"),
 )
 
-GEIST_LEVEL_OPTIONS: Tuple[Tuple[int, str], ...] = (
+GEIST_LEVEL_OPTIONS: tuple[tuple[int, str], ...] = (
     (0, "0 - Not unlocked"),
     (1, "1 - Wind"),
     (2, "2 - Lightning"),
@@ -220,8 +220,8 @@ GEIST_LEVEL_OPTIONS: Tuple[Tuple[int, str], ...] = (
     (7, "7 - Earth"),
     (8, "8 - Explosive"),
 )
-GEIST_LEVEL_LABELS: Tuple[str, ...] = tuple(label for _level, label in GEIST_LEVEL_OPTIONS)
-_GEIST_LEVEL_BY_LABEL: Dict[str, int] = {label: level for level, label in GEIST_LEVEL_OPTIONS}
+GEIST_LEVEL_LABELS: tuple[str, ...] = tuple(label for _level, label in GEIST_LEVEL_OPTIONS)
+_GEIST_LEVEL_BY_LABEL: dict[str, int] = {label: level for level, label in GEIST_LEVEL_OPTIONS}
 # Older German profile labels still map to the same levels.
 _GEIST_LEVEL_BY_LABEL.update(
     {
@@ -268,7 +268,7 @@ def _parse_geist_level(value: str, field_name: str) -> int:
     raise ValueError(f"Please select a valid level for {field_name}.")
 
 
-def _expand_geist_systems(template: PowerSystem) -> List[PowerSystem]:
+def _expand_geist_systems(template: PowerSystem) -> list[PowerSystem]:
     """EN: Copy the shared spirit level curve onto every individual red spirit.
 
     DE: Überträgt die gemeinsame Geist-Levelkurve auf jeden einzelnen roten Geist.
@@ -304,7 +304,7 @@ def _load_geister(path: Path) -> PowerSystem:
     return PowerSystem(name="geister", display_name="Spirits", levels=levels)
 
 
-def _load_veredelung_systems(path: Path) -> List[PowerSystem]:
+def _load_veredelung_systems(path: Path) -> list[PowerSystem]:
     """EN: Load the refinement curve and copy it onto the five equipment slots.
 
     Which mark type a level consumes (low/mid/high/top) comes from the CSV column.
@@ -374,13 +374,13 @@ def _load_schriftsteine(path: Path) -> PowerSystem:
 # A player owns five Schriftsteine, each levelled independently but all sharing the
 # same cost/tempo table, so the loaded aggregate system is expanded into five slots
 # (same approach as Veredelung).
-SCHRIFTSTEIN_SLOTS: Tuple[Tuple[str, str], ...] = tuple(
+SCHRIFTSTEIN_SLOTS: tuple[tuple[str, str], ...] = tuple(
     (f"schriftstein_{index}", f"Script Stone {index}") for index in range(1, 6)
 )
-SCHRIFTSTEIN_SYSTEM_NAMES: Tuple[str, ...] = tuple(name for name, _display in SCHRIFTSTEIN_SLOTS)
+SCHRIFTSTEIN_SYSTEM_NAMES: tuple[str, ...] = tuple(name for name, _display in SCHRIFTSTEIN_SLOTS)
 
 
-def _expand_schriftstein_systems(systems: List[PowerSystem]) -> List[PowerSystem]:
+def _expand_schriftstein_systems(systems: list[PowerSystem]) -> list[PowerSystem]:
     """EN: Replace the aggregate "schriftsteine" system with the five individual stones.
 
     Applied to every data source (SQLite dump, CSV, MySQL) so all of them yield the
@@ -394,7 +394,7 @@ def _expand_schriftstein_systems(systems: List[PowerSystem]) -> List[PowerSystem
     if any(system.name in SCHRIFTSTEIN_SYSTEM_NAMES for system in systems):
         return systems
 
-    expanded: List[PowerSystem] = []
+    expanded: list[PowerSystem] = []
     for system in systems:
         if system.name != "schriftsteine":
             expanded.append(system)
@@ -406,7 +406,7 @@ def _expand_schriftstein_systems(systems: List[PowerSystem]) -> List[PowerSystem
     return expanded
 
 
-def _migrate_schriftstein_levels(levels: Dict[str, int]) -> Dict[str, int]:
+def _migrate_schriftstein_levels(levels: dict[str, int]) -> dict[str, int]:
     """EN: Map a legacy single "schriftsteine" level onto the five per-stone levels.
 
     DE: Überträgt ein altes einzelnes "schriftsteine"-Level auf die fünf Einzelsteine.
@@ -420,7 +420,7 @@ def _migrate_schriftstein_levels(levels: Dict[str, int]) -> Dict[str, int]:
     return migrated
 
 
-def _connect_mysql(config: Dict[str, str]):
+def _connect_mysql(config: dict[str, str]):
     """EN: Open a MySQL connection for the optional --use-mysql data source.
 
     DE: Öffnet eine MySQL-Verbindung für die optionale Datenquelle --use-mysql.
@@ -436,7 +436,7 @@ def _connect_mysql(config: Dict[str, str]):
     )
 
 
-def _build_power_systems_from_mysql(config: Dict[str, str]) -> List[PowerSystem]:
+def _build_power_systems_from_mysql(config: dict[str, str]) -> list[PowerSystem]:
     """EN: Load systems, levels and costs from MySQL; systems without levels are dropped.
 
     DE: Lädt Systeme, Level und Kosten aus MySQL; Systeme ohne Level werden verworfen.
@@ -478,7 +478,7 @@ def _build_power_systems_from_mysql(config: Dict[str, str]) -> List[PowerSystem]
         connection.close()
 
 
-def _build_cost_options_for_level(system_name: str, entries: List[Tuple[str, float]]) -> List[Dict[str, float]]:
+def _build_cost_options_for_level(system_name: str, entries: list[tuple[str, float]]) -> list[dict[str, float]]:
     """EN: Turn the raw (item_type, count) rows for one (system, level) into cost_options.
 
     Most systems have only one cost item per level, so this is trivial. Some systems
@@ -499,14 +499,14 @@ def _build_cost_options_for_level(system_name: str, entries: List[Tuple[str, flo
     if not entries:
         return []
     if system_name == "geister" or system_name.startswith("geist_") or system_name == "geheimrollen" or system_name.startswith("geheimrolle_"):
-        merged: Dict[str, float] = {}
+        merged: dict[str, float] = {}
         for item_type, count in entries:
             merged[item_type] = merged.get(item_type, 0.0) + count
         return [merged] if merged else []
     return [{item_type: count} for item_type, count in entries]
 
 
-def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str, List[PackOption]]]:
+def _load_from_sqlite(sql_dump_path: Path) -> tuple[list[PowerSystem], dict[str, list[PackOption]]]:
     """EN: Load tempo systems and pack options directly from the dbtempo.sql dump.
 
     dbtempo.sql is a SQLite text dump (BEGIN TRANSACTION / CREATE TABLE / INSERT / COMMIT),
@@ -533,13 +533,13 @@ def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str,
         system_by_id = {row["id"]: {"name": row["name"], "display_name": row["display_name"]} for row in cur.fetchall()}
 
         cur.execute("SELECT system_id, level, item_type, item_count FROM tempo_cost_option ORDER BY system_id, level, id")
-        raw_costs: Dict[Tuple[int, int], List[Tuple[str, float]]] = {}
+        raw_costs: dict[tuple[int, int], list[tuple[str, float]]] = {}
         for row in cur.fetchall():
             key = (row["system_id"], row["level"])
             raw_costs.setdefault(key, []).append((row["item_type"], float(row["item_count"])))
 
         cur.execute("SELECT system_id, level, speed_gain FROM tempo_level ORDER BY system_id, level")
-        levels_by_system: Dict[int, List[LevelRequirement]] = {}
+        levels_by_system: dict[int, list[LevelRequirement]] = {}
         for row in cur.fetchall():
             sid = row["system_id"]
             info = system_by_id.get(sid)
@@ -553,7 +553,7 @@ def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str,
             requirement = LevelRequirement(level=int(row["level"]), cost_options=cost_options, speed_gain=float(row["speed_gain"]))
             levels_by_system.setdefault(sid, []).append(requirement)
 
-        power_systems_result: List[PowerSystem] = []
+        power_systems_result: list[PowerSystem] = []
         for sid, info in system_by_id.items():
             lvls = levels_by_system.get(sid, [])
             if not lvls:
@@ -571,7 +571,7 @@ def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str,
             ORDER BY pt.id, po.id
             """
         )
-        pack_type_options: Dict[str, List[PackOption]] = {}
+        pack_type_options: dict[str, list[PackOption]] = {}
         for row in cur.fetchall():
             raw_count = float(row["item_count"])
             if not math.isclose(raw_count, round(raw_count), abs_tol=1e-9):
@@ -591,7 +591,7 @@ def _load_from_sqlite(sql_dump_path: Path) -> Tuple[List[PowerSystem], Dict[str,
         conn.close()
 
 
-def _resolve_amulette_percentages(systems: List[PowerSystem], levels: Dict[str, int]) -> List[PowerSystem]:
+def _resolve_amulette_percentages(systems: list[PowerSystem], levels: dict[str, int]) -> list[PowerSystem]:
     """EN: Amulette's "speed_gain" is stored as a raw percentage (e.g. 15.0 == 15%) that
     buffs the player's current Schriftsteine tempo total, not a flat tempo value.
 

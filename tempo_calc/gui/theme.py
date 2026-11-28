@@ -20,7 +20,7 @@ def _get_system_gui_category(system_name: str) -> str:
     return ""
 
 
-CATEGORY_HINTS: Dict[str, str] = {
+CATEGORY_HINTS: dict[str, str] = {
     "Amulets": "The amulet gives a percentage bonus on total Script Stone tempo.",
     "Script Stones": "Five individual Script Stones, each with its own level (0 = not unlocked yet).",
     "Refine": "Five equipment slots, each with its own refine level.",

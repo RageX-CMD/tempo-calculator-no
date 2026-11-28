@@ -29,15 +29,15 @@ def _pack_relevant_items_needed(items_needed: dict[str, float]) -> dict[str, flo
 
 
 def _apply_item_inventory(
-    items_needed: Dict[str, float],
-    item_inventory: Dict[str, int],
-) -> Tuple[Dict[str, float], Dict[str, float]]:
+    items_needed: dict[str, float],
+    item_inventory: dict[str, int],
+) -> tuple[dict[str, float], dict[str, float]]:
     """EN: Cover as much demand as possible from loose inventory; return remainder + spent.
 
     DE: Deckt so viel Bedarf wie möglich aus dem losen Inventar; Restbedarf und Verbrauch.
     """
-    remaining: Dict[str, float] = {}
-    consumed: Dict[str, float] = {}
+    remaining: dict[str, float] = {}
+    consumed: dict[str, float] = {}
     for item, need in _pack_relevant_items_needed(items_needed).items():
         have = float(item_inventory.get(item, 0) or 0)
         used = min(need, have) if have > 0 else 0.0
@@ -47,7 +47,7 @@ def _apply_item_inventory(
         if rest > 0:
             remaining[item] = rest
     return remaining, consumed
-def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
+def _load_custom_pack_definitions() -> dict[str, list[PackOption]]:
     """EN: Load extra pack types from custom_packs.json next to the program.
 
     DE: Lädt zusätzliche Paketarten aus custom_packs.json neben dem Programm.
@@ -60,7 +60,7 @@ def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
     except (OSError, json.JSONDecodeError, TypeError, ValueError):
         logger.exception("Could not read %s", paths.CUSTOM_PACKS_PATH)
         return {}
-    packs: Dict[str, List[PackOption]] = {}
+    packs: dict[str, list[PackOption]] = {}
     raw_packs = data.get("packs", data) if isinstance(data, dict) else {}
     if not isinstance(raw_packs, dict):
         return {}
@@ -68,7 +68,7 @@ def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
         name = str(pack_name).strip()
         if not name or not isinstance(options, list):
             continue
-        parsed: List[PackOption] = []
+        parsed: list[PackOption] = []
         for entry in options:
             if not isinstance(entry, dict):
                 continue
@@ -86,7 +86,7 @@ def _load_custom_pack_definitions() -> Dict[str, List[PackOption]]:
     return packs
 
 
-def _atomic_write_json(path: Path, payload: Dict) -> None:
+def _atomic_write_json(path: Path, payload: dict) -> None:
     """EN: Write JSON via a temp file + os.replace so a crash cannot leave a half-written file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
@@ -98,7 +98,7 @@ def _atomic_write_json(path: Path, payload: Dict) -> None:
     os.replace(tmp_path, path)
 
 
-def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
+def _save_custom_pack_definitions(packs: dict[str, list[PackOption]]) -> None:
     """EN: Persist custom pack types as JSON."""
     payload = {
         "packs": {
@@ -117,8 +117,8 @@ def _save_custom_pack_definitions(packs: Dict[str, List[PackOption]]) -> None:
 
 
 def _merge_pack_type_options(
-    base: Dict[str, List[PackOption]], extra: Dict[str, List[PackOption]]
-) -> Dict[str, List[PackOption]]:
+    base: dict[str, list[PackOption]], extra: dict[str, list[PackOption]]
+) -> dict[str, list[PackOption]]:
     """EN: Add custom pack types. Names that already exist keep the original rewards.
 
     DE: Fügt eigene Paketarten hinzu. Namen, die schon existieren, behalten die Originalbelohnungen.
@@ -135,7 +135,7 @@ def _merge_pack_type_options(
     return merged
 
 
-def _parse_named_count(raw: str) -> Tuple[str, int]:
+def _parse_named_count(raw: str) -> tuple[str, int]:
     """EN: Parse 'Name=12' or 'Name:12' into (name, count).
 
     DE: Liest 'Name=12' oder 'Name:12' als (Name, Anzahl).
@@ -159,7 +159,7 @@ def _parse_named_count(raw: str) -> Tuple[str, int]:
     return name, count
 
 
-def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
+def _parse_define_pack_spec(raw: str) -> tuple[str, list[PackOption]]:
     """EN: Parse 'Pack name|item:count|item:count' into a pack type and its rewards."""
     parts = [part.strip() for part in str(raw).split("|") if part.strip()]
     if len(parts) < 2:
@@ -168,7 +168,7 @@ def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
             "'Kampfkraft Paket 3|training_potion:25|cave_key:20'"
         )
     pack_name = parts[0]
-    options: List[PackOption] = []
+    options: list[PackOption] = []
     for part in parts[1:]:
         item_token, count = _parse_named_count(part)
         item_type = _resolve_item_type(item_token) or item_token
@@ -176,7 +176,7 @@ def _parse_define_pack_spec(raw: str) -> Tuple[str, List[PackOption]]:
     return pack_name, options
 
 
-def _upsert_custom_pack(pack_name: str, options: List[PackOption]) -> None:
+def _upsert_custom_pack(pack_name: str, options: list[PackOption]) -> None:
     """EN: Add or replace one custom pack and write custom_packs.json."""
     if not pack_name.strip():
         raise ValueError("Pack name is missing.")
@@ -199,7 +199,7 @@ def _print_known_items() -> None:
         logger.info("  %-36s  %s", item_type, display)
 
 
-def _print_known_packs(pack_type_options: Dict[str, List[PackOption]]) -> None:
+def _print_known_packs(pack_type_options: dict[str, list[PackOption]]) -> None:
     """EN: Print every loaded pack type and its rewards."""
     if not pack_type_options:
         logger.info("No packs loaded.")
@@ -220,7 +220,7 @@ def _run_add_pack_wizard() -> None:
         raise ValueError("No pack name given.")
     print("Rewards: 'Item Count' (ID or display name), e.g. Training Potion 25")
     print("Empty line ends input.")
-    options: List[PackOption] = []
+    options: list[PackOption] = []
     while True:
         line = input("> ").strip()
         if not line:
@@ -304,7 +304,7 @@ def _migrate_schriftstein_levels(levels: dict[str, int]) -> dict[str, int]:
         migrated.setdefault(name, legacy_level)
     return migrated
 
-def _load_user_settings() -> Dict:
+def _load_user_settings() -> dict:
     """EN: Read user_settings.json, upgrading old formats and surviving a broken file.
 
     A missing or unreadable file yields an empty "Default" profile instead of an error.
@@ -363,7 +363,7 @@ def _load_user_settings() -> Dict:
             "profiles": {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}},
         }
 
-def _save_user_settings(settings_data: Dict) -> None:
+def _save_user_settings(settings_data: dict) -> None:
     """EN: Write all profiles back to user_settings.json atomically."""
     try:
         _atomic_write_json(paths.USER_SETTINGS_PATH, settings_data)
