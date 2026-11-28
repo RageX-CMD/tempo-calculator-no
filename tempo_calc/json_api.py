@@ -260,7 +260,7 @@ def _read_json(path: str) -> dict[str, Any]:
 
 def _write_json(path: str | None, payload: dict[str, Any]) -> None:
     text = json.dumps(payload, ensure_ascii=False, indent=2)
-    if path in (None, "-"):
+    if path is None or path == "-":
         sys.stdout.write(text + "\n")
         sys.stdout.flush()
     else:
