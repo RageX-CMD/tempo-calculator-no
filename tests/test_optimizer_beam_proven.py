@@ -65,3 +65,28 @@ def test_prefilter_prevents_optimal_proven_label():
     _, _tempo, _summaries, _inv, meta = optimize_pack_allocation(optimizer_input=inp)
     assert meta.beam_truncated is True
     assert meta.optimality_label != "optimal (proven)"
+
+
+def test_pareto_survivors_is_exact_pareto_set():
+    """Regression: the old prune kept dominated states when an ``if/elif`` short-circuited."""
+    import random
+
+    from tempo_calc.optimizer import _pareto_survivors
+
+    rng = random.Random(5)
+    for _ in range(200):
+        dims = rng.randint(1, 6)
+        states = {}
+        for _ in range(rng.randint(1, 200)):
+            key = tuple(float(rng.choice([0, 5, 10, 12.5, 20, rng.randint(0, 60)])) for _ in range(dims))
+            states[key] = (float(rng.randint(0, 30)) + rng.choice([0.0, 0.5]), {})
+
+        def dominates(a, b):
+            return a != b and states[a][0] + 1e-9 >= states[b][0] and all(x <= y + 1e-9 for x, y in zip(a, b))
+
+        kept = _pareto_survivors(states)
+        for k in kept:
+            assert not any(dominates(o, k) for o in kept)
+        for k in states:
+            if k not in kept:
+                assert any(dominates(o, k) for o in kept)

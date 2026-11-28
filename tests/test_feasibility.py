@@ -278,10 +278,29 @@ def test_three_pack_brute_feasibility_does_not_set_heuristic_flag():
     assert _feasibility_uses_heuristic(inv, opts) is False
 
 
-def test_three_pack_greedy_feasibility_sets_heuristic_flag():
+def test_three_pack_large_inventory_is_exact_without_heuristic_flag():
+    """3+ pack types above the brute-force size are now solved exactly (Hall + BnB)."""
     opts = _three_pack_opts()
     inv = {"PA": 5, "PB": 5, "PC": 5}
     flag: list[bool] = [False]
-    _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
+    assert _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
+    assert flag[0] is False
+    assert _feasibility_uses_heuristic(inv, opts) is False
+
+
+def test_three_pack_node_limit_falls_back_and_sets_flag(monkeypatch):
+    """When the exact search exceeds its node budget, the greedy coverer runs and is flagged."""
+    from tempo_calc import feasibility
+
+    monkeypatch.setattr(feasibility, "_MANY_PACK_NODE_LIMIT", 0)
+    opts = _make_opts(
+        {
+            "A": [("x", 15), ("y", 10)],
+            "B": [("x", 13), ("y", 10)],
+            "C": [("x", 10), ("y", 10)],
+        }
+    )
+    inv = {"A": 10, "B": 10, "C": 10}
+    flag: list[bool] = [False]
+    assert _check_feasible_fast({"x": 100.0, "y": 50.0}, inv, opts, heuristic_used=flag)
     assert flag[0] is True
-    assert _feasibility_uses_heuristic(inv, opts) is True

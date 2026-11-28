@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from bisect import bisect_left
 from collections.abc import Callable
 from threading import Event
 
@@ -89,6 +90,89 @@ def _estimate_min_packs(
     return min_packs
 
 
+_DOMINANCE_BUCKETS = 64
+
+
+def _dimension_filters(
+    keys: list[tuple[float, ...]],
+) -> list[tuple[list[float], list[int]] | None]:
+    """Per item dimension: bucket upper bounds + bitmask of keys with value <= bound.
+
+    Bit ``i`` stands for ``keys[i]``. Used as a superset filter for dominance queries;
+    dimensions where every key has the same value are skipped (``None``).
+    """
+    n_dims = len(keys[0]) if keys else 0
+    filters: list[tuple[list[float], list[int]] | None] = []
+    for dim in range(n_dims):
+        order = sorted(range(len(keys)), key=lambda i: keys[i][dim])
+        lo = keys[order[0]][dim]
+        hi = keys[order[-1]][dim]
+        if hi - lo <= 1e-9:
+            filters.append(None)
+            continue
+        distinct: list[float] = []
+        for i in order:
+            v = keys[i][dim]
+            if not distinct or v - distinct[-1] > 1e-9:
+                distinct.append(v)
+        if len(distinct) <= _DOMINANCE_BUCKETS:
+            bounds = distinct
+        else:
+            step = len(distinct) / _DOMINANCE_BUCKETS
+            bounds = [distinct[min(len(distinct) - 1, int((b + 1) * step) - 1)] for b in range(_DOMINANCE_BUCKETS)]
+            bounds[-1] = distinct[-1]
+        masks: list[int] = []
+        acc = 0
+        pos = 0
+        for bound in bounds:
+            while pos < len(order) and keys[order[pos]][dim] <= bound + 1e-9:
+                acc |= 1 << order[pos]
+                pos += 1
+            masks.append(acc)
+        masks[-1] = (1 << len(keys)) - 1  # last bucket is "everything" (float-tolerance safe)
+        filters.append((bounds, masks))
+    return filters
+
+
+def _pareto_survivors(
+    candidates: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]],
+) -> dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]]:
+    """Drop states dominated by another state with >= tempo and component-wise <= items.
+
+    The pack-cost estimate is monotone in the items, so component-wise <= already implies
+    <= cost. Processing in (tempo desc, item-sum asc) order means a state can only be
+    dominated by an earlier one, so survivors never have to be revisited. Per-dimension
+    bitsets pre-filter the dominance query; every hit is re-checked exactly.
+    """
+    keys = sorted(candidates, key=lambda k: (-candidates[k][0], sum(k)))
+    if len(keys) <= 1:
+        return {k: candidates[k] for k in keys}
+    filters = _dimension_filters(keys)
+    active = [(dim, f) for dim, f in enumerate(filters) if f is not None]
+    survivor_mask = 0
+    survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
+    for idx, key in enumerate(keys):
+        tempo = candidates[key][0]
+        mask = survivor_mask
+        for dim, (bounds, masks) in active:
+            if not mask:
+                break
+            mask &= masks[min(bisect_left(bounds, key[dim]), len(masks) - 1)]
+        dominated = False
+        while mask:
+            low = mask & -mask
+            other = keys[low.bit_length() - 1]
+            if candidates[other][0] + 1e-9 >= tempo and _items_component_leq(other, key):
+                dominated = True
+                break
+            mask ^= low
+        if dominated:
+            continue
+        survivor_mask |= 1 << idx
+        survivors[key] = candidates[key]
+    return survivors
+
+
 def _beam_prune(
     new_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]],
     beam_width: int,
@@ -114,26 +198,7 @@ def _beam_prune(
     else:
         candidates = new_states
 
-    survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
-    for items_tuple, payload in candidates.items():
-        tempo, summaries = payload
-        cost = pack_cost[items_tuple]
-        dominated = False
-        stale_keys: list[tuple[float, ...]] = []
-        for kept_items, (kept_tempo, _) in survivors.items():
-            kept_cost = pack_cost[kept_items]
-            if not dominated and kept_tempo + 1e-9 >= tempo and kept_cost <= cost + 1e-9:
-                if _items_component_leq(kept_items, items_tuple):
-                    dominated = True
-            elif tempo + 1e-9 >= kept_tempo and cost <= kept_cost + 1e-9 and _items_component_leq(
-                items_tuple, kept_items
-            ):
-                stale_keys.append(kept_items)
-        if dominated:
-            continue
-        for k in stale_keys:
-            del survivors[k]
-        survivors[items_tuple] = (tempo, summaries)
+    survivors = _pareto_survivors(candidates)
 
     ranked = sorted(
         survivors.keys(),

@@ -9,9 +9,6 @@ from tempo_calc.settings import _pack_relevant_items_needed
 
 _LOG = logging.getLogger(__name__)
 
-_TWO_PACK_STAGE3_HITS = 0
-_TWO_PACK_DP_GAP_MEMO: dict[tuple[object, ...], tuple[bool, list]] = {}
-
 _FEASIBILITY_HEURISTIC_PACK_LIMIT = 14
 
 
@@ -19,11 +16,14 @@ def _feasibility_uses_heuristic(
     pack_inventory: dict[str, int],
     pack_type_options: dict[str, list[PackOption]],
 ) -> bool:
-    """True when 3+ pack types use the greedy coverer instead of brute force."""
-    usable = _usable_pack_inventory(pack_inventory, pack_type_options)
-    if len(usable) <= 2:
-        return False
-    return sum(usable.values()) > _FEASIBILITY_HEURISTIC_PACK_LIMIT
+    """Static pre-check: does feasibility *always* fall back to a heuristic for this inventory?
+
+    Since the exact Hall + branch-and-bound solver, no inventory is heuristic up front; the
+    greedy coverer is only used at runtime when the search exceeds its node limit, which is
+    reported through ``heuristic_used``. Kept for API compatibility.
+    """
+    del pack_inventory, pack_type_options
+    return False
 
 
 def _build_yield_cache(
@@ -244,25 +244,50 @@ def _check_feasible_one_pack(
     return used <= avail
 
 
+_DualChoice = tuple[str, int, int, str, str]
+_HetItem = tuple[str, float, float, float, str, str]
+
+# Above this DP size (clip_a * het items) try the O(items) water-fill / LP shortcuts first.
+_HET_DP_SHORTCUT_SIZE = 4096
+
+# Memo for the heterogeneous-item DP: key -> min-B profile g(a) over A packs used.
+_TWO_PACK_DP_HITS = 0
+_TWO_PACK_PROFILE_MEMO: dict[tuple[object, ...], list[int]] = {}
+_TWO_PACK_PROFILE_MEMO_MAX = 200_000
+
+# Exact 3+ pack-type search: node budget before falling back to the greedy coverer.
+_MANY_PACK_NODE_LIMIT = 50_000
+_MANY_PACK_VECTOR_LIMIT = 20_000
+
+
+def reset_two_pack_stage3_hit_count() -> None:
+    """Reset the 2-pack DP counter and memo (name kept for API compatibility)."""
+    global _TWO_PACK_DP_HITS
+    _TWO_PACK_DP_HITS = 0
+    _TWO_PACK_PROFILE_MEMO.clear()
+
+
+def two_pack_stage3_hit_count() -> int:
+    """Number of non-memoized heterogeneous-item DP runs since the last reset."""
+    return _TWO_PACK_DP_HITS
+
+
 def _pareto_filter_ab(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Keep non-dominated (A packs used, B packs needed) pairs."""
     if not points:
         return []
-    uniq = list({(a, b) for a, b in points})
+    best_b: dict[int, int] = {}
+    for a, b in points:
+        if a not in best_b or b < best_b[a]:
+            best_b[a] = b
     result: list[tuple[int, int]] = []
-    for a, b in uniq:
-        dominated = False
-        for a2, b2 in uniq:
-            if a2 <= a and b2 <= b and (a2 < a or b2 < b):
-                dominated = True
-                break
-        if not dominated:
+    min_b: int | None = None
+    for a in sorted(best_b):
+        b = best_b[a]
+        if min_b is None or b < min_b:
             result.append((a, b))
-    result.sort()
+            min_b = b
     return result
-
-
-_TWO_PACK_EXACT_MAX_BUDGET = 96
 
 
 def _dual_item_ab_options(
@@ -270,100 +295,107 @@ def _dual_item_ab_options(
 ) -> list[tuple[int, int]]:
     """Pareto (a on A, b on B) options covering ``need`` for one dual-sourced item."""
     raw: list[tuple[int, int]] = []
-    b_lim = min(math.ceil(need / y_b - 1e-12), cap_b) if y_b > 0 else 0
-    for b in range(b_lim + 1):
-        remaining = need - b * y_b
-        a = 0 if remaining <= 1e-09 else math.ceil(remaining / y_a - 1e-12)
-        if a <= cap_a:
+    a_lim = min(math.ceil(need / y_a - 1e-12), cap_a)
+    for a in range(a_lim + 1):
+        remaining = need - a * y_a
+        b = 0 if remaining <= 1e-9 else math.ceil(remaining / y_b - 1e-12)
+        if b <= cap_b:
             raw.append((a, b))
-    a_only = math.ceil(need / y_a - 1e-12) if y_a > 0 else 0
-    if a_only <= cap_a:
-        raw.append((a_only, 0))
     return _pareto_filter_ab(raw)
 
 
-_DualChoice = tuple[str, int, int, str, str]
+def _het_profile(het: list[_HetItem]) -> list[int]:
+    """Min B packs for every A-pack total (0..sum ceil(need/yA)); exact min-plus DP.
 
-
-def reset_two_pack_stage3_hit_count() -> None:
-    global _TWO_PACK_STAGE3_HITS
-    _TWO_PACK_STAGE3_HITS = 0
-    _TWO_PACK_DP_GAP_MEMO.clear()
-
-
-def two_pack_stage3_hit_count() -> int:
-    return _TWO_PACK_STAGE3_HITS
-
-
-def _dual_gap_memo_key(
-    dual: list[tuple[str, float, float, float, str, str]], budget_a: int, budget_b: int
-) -> tuple[object, ...]:
-    items_key = tuple((item, round(need, 9), y_a, y_b) for item, need, y_a, y_b, _da, _db in dual)
-    return (items_key, budget_a, budget_b)
-
-
-def _two_pack_dual_dp_memoized(
-    dual: list[tuple[str, float, float, float, str, str]],
-    budget_a: int,
-    budget_b: int,
-) -> tuple[bool, list[_DualChoice]]:
-    key = _dual_gap_memo_key(dual, budget_a, budget_b)
-    hit = _TWO_PACK_DP_GAP_MEMO.get(key)
-    if hit is not None:
-        return hit
-    result = _two_pack_dual_dp(dual, budget_a, budget_b)
-    _TWO_PACK_DP_GAP_MEMO[key] = result
-    return result
-
-
-def _two_pack_dual_dp(
-    dual: list[tuple[str, float, float, float, str, str]],
-    budget_a: int,
-    budget_b: int,
-) -> tuple[bool, list[_DualChoice]]:
-    """Min-B DP over dual items; exact for modest A/B budgets."""
-    inf = budget_b + 1
-    dp = [inf] * (budget_a + 1)
+    Independent of the caller's budgets so it can be memoized across the beam search.
+    """
+    clip_a = sum(math.ceil(need / y_a - 1e-12) for _i, need, y_a, _y_b, _da, _db in het)
+    clip_b = sum(math.ceil(need / y_b - 1e-12) for _i, need, _y_a, y_b, _da, _db in het)
+    inf = clip_b + 1
+    dp = [inf] * (clip_a + 1)
     dp[0] = 0
-    layers: list[tuple[list[int], list[tuple[int, _DualChoice | None]]]] = []
-
-    for item, need, y_a, y_b, desc_a, desc_b in dual:
-        opts = _dual_item_ab_options(need, y_a, y_b, budget_a, budget_b)
-        ndp = [inf] * (budget_a + 1)
-        parent: list[tuple[int, _DualChoice | None]] = [(0, None)] * (budget_a + 1)
-        for a_prev in range(budget_a + 1):
+    reach = 0
+    for _item, need, y_a, y_b, _da, _db in het:
+        opts = _dual_item_ab_options(need, y_a, y_b, clip_a, clip_b)
+        max_da = max(da for da, _db in opts)
+        new_reach = min(clip_a, reach + max_da)
+        ndp = [inf] * (clip_a + 1)
+        for a_prev in range(reach + 1):
             b_prev = dp[a_prev]
-            if b_prev > budget_b:
+            if b_prev >= inf:
                 continue
             for da, db in opts:
                 a_new = a_prev + da
-                if a_new > budget_a:
+                b_new = b_prev + db
+                if b_new < ndp[a_new]:
+                    ndp[a_new] = b_new
+        dp = ndp
+        reach = new_reach
+    return dp
+
+
+def _het_profile_memoized(het: list[_HetItem]) -> list[int]:
+    global _TWO_PACK_DP_HITS
+    key = tuple((item, round(need, 9), y_a, y_b) for item, need, y_a, y_b, _da, _db in het)
+    hit = _TWO_PACK_PROFILE_MEMO.get(key)
+    if hit is not None:
+        return hit
+    _TWO_PACK_DP_HITS += 1
+    if len(_TWO_PACK_PROFILE_MEMO) >= _TWO_PACK_PROFILE_MEMO_MAX:
+        _TWO_PACK_PROFILE_MEMO.clear()
+    profile = _het_profile(het)
+    _TWO_PACK_PROFILE_MEMO[key] = profile
+    return profile
+
+
+def _best_het_split(profile: list[int], budget_a: int, budget_b: int) -> tuple[int, int] | None:
+    """Pick (a, g(a)) with a <= budget_a, g(a) <= budget_b minimizing a + g(a)."""
+    best: tuple[int, int] | None = None
+    for a in range(min(budget_a, len(profile) - 1) + 1):
+        b = profile[a]
+        if b > budget_b:
+            continue
+        if best is None or a + b < best[0] + best[1]:
+            best = (a, b)
+    return best
+
+
+def _het_choices_for_target(het: list[_HetItem], target_a: int, target_b: int) -> list[_DualChoice] | None:
+    """Reconstruct per-item (a, b) choices reaching A=target_a with B<=target_b (allocation only)."""
+    clip_b = sum(math.ceil(need / y_b - 1e-12) for _i, need, _y_a, y_b, _da, _db in het)
+    inf = clip_b + 1
+    dp = [inf] * (target_a + 1)
+    dp[0] = 0
+    layers: list[list[tuple[int, _DualChoice | None]]] = []
+    for item, need, y_a, y_b, desc_a, desc_b in het:
+        opts = _dual_item_ab_options(need, y_a, y_b, target_a, clip_b)
+        ndp = [inf] * (target_a + 1)
+        parent: list[tuple[int, _DualChoice | None]] = [(0, None)] * (target_a + 1)
+        for a_prev in range(target_a + 1):
+            b_prev = dp[a_prev]
+            if b_prev >= inf:
+                continue
+            for da, db in opts:
+                a_new = a_prev + da
+                if a_new > target_a:
                     continue
                 b_new = b_prev + db
                 if b_new < ndp[a_new]:
                     ndp[a_new] = b_new
                     parent[a_new] = (a_prev, (item, da, db, desc_a, desc_b))
-        layers.append((ndp, parent))
+        layers.append(parent)
         dp = ndp
-
-    best_a = -1
-    best_b = inf
-    for a in range(budget_a + 1):
-        if dp[a] <= budget_b and (best_a < 0 or a + dp[a] < best_a + best_b):
-            best_a = a
-            best_b = dp[a]
-    if best_a < 0:
-        return False, []
-
+    if dp[target_a] > target_b:
+        return None
     choices: list[_DualChoice] = []
-    a_cur = best_a
-    for _ndp, parent in reversed(layers):
+    a_cur = target_a
+    for parent in reversed(layers):
         a_prev, choice = parent[a_cur]
         if choice is not None:
             choices.append(choice)
         a_cur = a_prev
     choices.reverse()
-    return True, choices
+    return choices
 
 
 def _two_pack_lp_feasible(
@@ -563,17 +595,33 @@ def _allocate_two_pack_types(
     build_allocation: bool,
     heuristic_used: list[bool] | None = None,
 ) -> tuple[bool, dict[tuple[str, str], int]]:
-    """Exact integer two-pack cover via item-by-item Pareto DP on (A used, B needed).
+    """EN: Exact integer two-pack cover, independent of pack-count magnitude.
 
-    Shared by `_check_feasible_fast` and `_greedy_pack_allocation` for the 2-pack case.
+    Items are split into three classes:
+
+    * single-source items: fixed ``ceil(need / y)`` packs from that pool;
+    * pooled items (same yield in A and B): only the total ``ceil(need / y)`` matters,
+      the packs can come from either pool;
+    * heterogeneous items (different yields): exact min-plus DP ``g(a)`` = min B packs
+      when these items use ``a`` A packs (memoized, budget independent).
+
+    Feasible iff some ``a <= budget_a`` has ``g(a) <= budget_b`` and
+    ``a + g(a) + pooled <= budget_a + budget_b``.
+
+    DE: Exakte ganzzahlige Deckung mit zwei Paketarten, unabhängig von der Paketanzahl.
+    Items mit gleicher Ausbeute in beiden Paketen werden gepoolt; nur Items mit
+    unterschiedlicher Ausbeute laufen durch die (memoisierte) DP.
     """
+    del heuristic_used  # exact path never uses a heuristic
     avail_a = int(pack_inventory[pA])
     avail_b = int(pack_inventory[pB])
     allocation: dict[tuple[str, str], int] = {}
 
     fixed_a = 0
     fixed_b = 0
-    dual: list[tuple[str, float, float, float, str, str]] = []
+    pooled: list[tuple[int, str, str]] = []
+    pooled_total = 0
+    het: list[_HetItem] = []
 
     for item, need in needed_items.items():
         y_a, desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
@@ -590,59 +638,317 @@ def _allocate_two_pack_types(
             fixed_b += packs
             if build_allocation and packs > 0:
                 allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + packs
+        elif y_a == y_b:
+            packs = math.ceil(need / y_a - 1e-12)
+            pooled_total += packs
+            if packs > 0:
+                pooled.append((packs, desc_a, desc_b))
         else:
-            dual.append((item, float(need), y_a, y_b, desc_a, desc_b))
-
-    if fixed_a > avail_a or fixed_b > avail_b:
-        return False, {}
+            het.append((item, float(need), y_a, y_b, desc_a, desc_b))
 
     budget_a = avail_a - fixed_a
     budget_b = avail_b - fixed_b
-
-    if not dual:
-        return True, {k: v for k, v in allocation.items() if v > 0} if build_allocation else allocation
-
-    if max(budget_a, budget_b) > _TWO_PACK_EXACT_MAX_BUDGET:
-        ok_legacy, alloc_legacy = _allocate_two_pack_waterfill_legacy(
-            needed_items,
-            pack_inventory,
-            pack_type_options,
-            pA,
-            pB,
-            yield_cache=yield_cache,
-            build_allocation=build_allocation,
-        )
-        if ok_legacy:
-            return ok_legacy, alloc_legacy
-
-        if not _two_pack_lp_feasible(
-            needed_items, pack_inventory, pack_type_options, pA, pB, yield_cache=yield_cache
-        ):
-            return False, {}
-
-        global _TWO_PACK_STAGE3_HITS
-        _TWO_PACK_STAGE3_HITS += 1
-        _LOG.debug("two-pack feasibility stage 3 (gap DP), hits=%s", _TWO_PACK_STAGE3_HITS)
-
-        clip_a = sum(math.ceil(need / y_a - 1e-12) for _item, need, y_a, _y_b, _da, _db in dual)
-        dp_budget_a = min(budget_a, clip_a)
-        ok, choices = _two_pack_dual_dp_memoized(dual, dp_budget_a, budget_b)
-        if not ok:
-            return False, {}
-    else:
-        ok, choices = _two_pack_dual_dp(dual, budget_a, budget_b)
-    if not ok:
+    if budget_a < 0 or budget_b < 0 or pooled_total > budget_a + budget_b:
         return False, {}
 
-    if build_allocation:
+    het_a = 0
+    het_b = 0
+    if het:
+        clip_a = sum(math.ceil(need / y_a - 1e-12) for _i, need, y_a, _y_b, _da, _db in het)
+        if clip_a * len(het) > _HET_DP_SHORTCUT_SIZE:
+            # Large heterogeneous DP: cheap sufficient check (concrete water-fill cover) and
+            # cheap necessary check (LP relaxation) before paying for the exact DP.
+            ok_fill, alloc_fill = _allocate_two_pack_waterfill_legacy(
+                needed_items,
+                pack_inventory,
+                pack_type_options,
+                pA,
+                pB,
+                yield_cache=yield_cache,
+                build_allocation=build_allocation,
+            )
+            if ok_fill:
+                return True, alloc_fill
+            if not _two_pack_lp_feasible(
+                needed_items, pack_inventory, pack_type_options, pA, pB, yield_cache=yield_cache
+            ):
+                return False, {}
+        profile = _het_profile_memoized(het)
+        split = _best_het_split(profile, budget_a, budget_b)
+        if split is None:
+            return False, {}
+        het_a, het_b = split
+        if het_a + het_b + pooled_total > budget_a + budget_b:
+            return False, {}
+
+    if not build_allocation:
+        return True, allocation
+
+    if het:
+        choices = _het_choices_for_target(het, het_a, het_b)
+        if choices is None:  # pragma: no cover - profile and reconstruction share the DP
+            return False, {}
         for _item, a_i, b_i, desc_a, desc_b in choices:
             if a_i > 0:
                 allocation[(pA, desc_a)] = allocation.get((pA, desc_a), 0) + a_i
             if b_i > 0:
                 allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + b_i
-        allocation = {k: v for k, v in allocation.items() if v > 0}
 
-    return True, allocation
+    free_a = budget_a - het_a
+    for packs, desc_a, desc_b in pooled:
+        take_a = min(packs, free_a)
+        free_a -= take_a
+        if take_a > 0:
+            allocation[(pA, desc_a)] = allocation.get((pA, desc_a), 0) + take_a
+        if packs - take_a > 0:
+            allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + (packs - take_a)
+
+    return True, {k: v for k, v in allocation.items() if v > 0}
+
+
+# ---------------------------------------------------------------------------
+# Exact cover for 3+ pack types (Hall's theorem + branch-and-bound)
+# ---------------------------------------------------------------------------
+
+
+def _hall_feasible(caps: list[int], demand_by_mask: dict[int, int], k: int) -> bool:
+    """Bipartite b-matching feasibility via Hall: demand(S ⊆ T) <= cap(T) for all T."""
+    full = 1 << k
+    sub = [0] * full
+    for mask, n in demand_by_mask.items():
+        sub[mask] += n
+    for bit in range(k):
+        step = 1 << bit
+        for t in range(full):
+            if t & step:
+                sub[t] += sub[t ^ step]
+    capsum = [0] * full
+    for t in range(1, full):
+        low = t & -t
+        capsum[t] = capsum[t ^ low] + caps[low.bit_length() - 1]
+        if sub[t] > capsum[t]:
+            return False
+    return True
+
+
+def _het_vectors(
+    need: float, sources: list[tuple[int, float]], caps: list[int], limit: int
+) -> list[tuple[int, ...]] | None:
+    """Candidate per-source pack counts (over ``sources``) covering ``need``; None if too many."""
+    out: list[tuple[int, ...]] = []
+    m = len(sources)
+
+    def rec(pos: int, remaining: float, acc: list[int]) -> bool:
+        if remaining <= 1e-9:
+            out.append(tuple(acc + [0] * (m - pos)))
+            return len(out) <= limit
+        t, y = sources[pos]
+        if pos == m - 1:
+            x = math.ceil(remaining / y - 1e-12)
+            if x <= caps[t]:
+                out.append(tuple([*acc, x]))
+            return len(out) <= limit
+        top = min(caps[t], math.ceil(remaining / y - 1e-12))
+        for x in range(top + 1):
+            if not rec(pos + 1, remaining - x * y, [*acc, x]):
+                return False
+        return True
+
+    if not rec(0, need, []):
+        return None
+    out.sort(key=sum)
+    return out
+
+
+def _max_flow_assign(
+    hom: list[tuple[str, int, int, dict[int, str]]],
+    caps: list[int],
+    k: int,
+) -> list[dict[int, int]] | None:
+    """Assign homogeneous item demand to pack types (Edmonds-Karp on a tiny graph)."""
+    n_items = len(hom)
+    src = n_items + k
+    sink = src + 1
+    size = sink + 1
+    cap = [[0] * size for _ in range(size)]
+    for i, (_item, n, mask, _descs) in enumerate(hom):
+        cap[src][i] = n
+        for t in range(k):
+            if mask >> t & 1:
+                cap[i][n_items + t] = n
+    for t in range(k):
+        cap[n_items + t][sink] = caps[t]
+    flow_total = 0
+    while True:
+        parent = [-1] * size
+        parent[src] = src
+        queue = [src]
+        for u in queue:
+            for v in range(size):
+                if parent[v] < 0 and cap[u][v] > 0:
+                    parent[v] = u
+                    queue.append(v)
+        if parent[sink] < 0:
+            break
+        push = None
+        v = sink
+        while v != src:
+            u = parent[v]
+            push = cap[u][v] if push is None else min(push, cap[u][v])
+            v = u
+        assert push is not None
+        v = sink
+        while v != src:
+            u = parent[v]
+            cap[u][v] -= push
+            cap[v][u] += push
+            v = u
+        flow_total += push
+    if flow_total < sum(n for _i, n, _m, _d in hom):
+        return None
+    result: list[dict[int, int]] = []
+    for i, (_item, _n, mask, _descs) in enumerate(hom):
+        per: dict[int, int] = {}
+        for t in range(k):
+            if mask >> t & 1:
+                used = cap[n_items + t][i]  # reverse residual = flow on i -> t
+                if used > 0:
+                    per[t] = used
+        result.append(per)
+    return result
+
+
+def _allocate_many_pack_types_exact(
+    needed_items: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
+    *,
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None,
+    build_allocation: bool,
+    node_limit: int | None = None,
+) -> tuple[bool | None, dict[tuple[str, str], int]]:
+    """EN: Exact integer cover for any number of pack types.
+
+    Items whose sources all give the same yield need a fixed number of packs from a set of
+    pack types — a bipartite b-matching, decided exactly by Hall's condition over all
+    ``2^k`` pack-type subsets. Items with differing yields per source are enumerated by
+    branch-and-bound; each node is pruned with Hall on a relaxation (remaining
+    heterogeneous items counted at their best yield).
+
+    Returns ``(None, {})`` when the search exceeds ``node_limit`` (caller falls back to
+    the greedy heuristic and flags it).
+
+    DE: Exakte ganzzahlige Deckung für beliebig viele Paketarten (Hall-Bedingung +
+    Branch-and-Bound). ``None`` = Knotenlimit überschritten, Aufrufer nutzt die Heuristik.
+    """
+    limit = _MANY_PACK_NODE_LIMIT if node_limit is None else node_limit
+    types = list(pack_inventory.keys())
+    k = len(types)
+    caps = [int(pack_inventory[t]) for t in types]
+
+    hom: list[tuple[str, int, int, dict[int, str]]] = []
+    het: list[tuple[str, float, list[tuple[int, float]], dict[int, str], int, int]] = []
+    demand_by_mask: dict[int, int] = {}
+    for item, need in needed_items.items():
+        sources: list[tuple[int, float]] = []
+        descs: dict[int, str] = {}
+        for t, ptype in enumerate(types):
+            y, desc = _cached_item_yield(yield_cache, pack_type_options, ptype, item)
+            if y > 0:
+                sources.append((t, y))
+                descs[t] = desc
+        if not sources:
+            return False, {}
+        mask = 0
+        for t, _y in sources:
+            mask |= 1 << t
+        yields = {y for _t, y in sources}
+        if len(yields) == 1:
+            n = math.ceil(need / sources[0][1] - 1e-12)
+            if n > 0:
+                hom.append((item, n, mask, descs))
+                demand_by_mask[mask] = demand_by_mask.get(mask, 0) + n
+        else:
+            sources.sort(key=lambda s: s[1], reverse=True)
+            relaxed = math.ceil(need / sources[0][1] - 1e-12)
+            het.append((item, float(need), sources, descs, mask, relaxed))
+
+    relaxed_dem = dict(demand_by_mask)
+    for *_rest, mask, relaxed in het:
+        relaxed_dem[mask] = relaxed_dem.get(mask, 0) + relaxed
+    if not _hall_feasible(caps, relaxed_dem, k):
+        return False, {}
+    if not het:
+        if not build_allocation:
+            return True, {}
+        return True, _many_pack_allocation(types, caps, hom, [], [])
+
+    # Fewest candidate vectors first keeps the tree narrow.
+    het.sort(key=lambda h: math.prod(min(caps[t], math.ceil(h[1] / y)) + 1 for t, y in h[2][:-1]))
+    nodes = [0]
+    chosen: list[tuple[int, ...]] = []
+
+    def dfs(idx: int, cur_caps: list[int]) -> bool | None:
+        nodes[0] += 1
+        if nodes[0] > limit:
+            return None
+        dem = dict(demand_by_mask)
+        for _item, _need, _src, _descs, mask, relaxed in het[idx:]:
+            dem[mask] = dem.get(mask, 0) + relaxed
+        if not _hall_feasible(cur_caps, dem, k):
+            return False
+        if idx == len(het):
+            return True
+        _item, need, sources, _descs, _mask, _relaxed = het[idx]
+        vectors = _het_vectors(need, sources, cur_caps, _MANY_PACK_VECTOR_LIMIT)
+        if vectors is None:
+            return None
+        for vec in vectors:
+            next_caps = list(cur_caps)
+            for (t, _y), x in zip(sources, vec, strict=True):
+                next_caps[t] -= x
+            chosen.append(vec)
+            res = dfs(idx + 1, next_caps)
+            if res is None:
+                return None
+            if res:
+                return True
+            chosen.pop()
+        return False
+
+    status = dfs(0, list(caps))
+    if status is None:
+        return None, {}
+    if not status:
+        return False, {}
+    if not build_allocation:
+        return True, {}
+    return True, _many_pack_allocation(types, caps, hom, het, chosen)
+
+
+def _many_pack_allocation(
+    types: list[str],
+    caps: list[int],
+    hom: list[tuple[str, int, int, dict[int, str]]],
+    het: list[tuple[str, float, list[tuple[int, float]], dict[int, str], int, int]],
+    chosen: list[tuple[int, ...]],
+) -> dict[tuple[str, str], int]:
+    allocation: dict[tuple[str, str], int] = {}
+    left = list(caps)
+    for (_item, _need, sources, descs, _mask, _relaxed), vec in zip(het, chosen, strict=True):
+        for (t, _y), x in zip(sources, vec, strict=True):
+            if x > 0:
+                key = (types[t], descs[t])
+                allocation[key] = allocation.get(key, 0) + x
+                left[t] -= x
+    flows = _max_flow_assign(hom, left, len(types))
+    if flows is None:  # pragma: no cover - guarded by the Hall check
+        return {}
+    for (_item, _n, _mask, descs), per in zip(hom, flows, strict=True):
+        for t, x in per.items():
+            key = (types[t], descs[t])
+            allocation[key] = allocation.get(key, 0) + x
+    return {k: v for k, v in allocation.items() if v > 0}
 
 
 def _set_feasibility_heuristic_flag(heuristic_used: list[bool] | None) -> None:
@@ -660,8 +966,11 @@ def _check_feasible_fast(
 ) -> bool:
     """EN: Fast feasibility check: can `items_needed` be covered by the available packs?
 
-    For at most two pack types, uses an exact integer cover (ceil per pool). For three or
-    more pack types, uses a greedy heuristic (`_cover_many_pack_types`).
+    Exact for any number of pack types: 1 type is a ceil sum, 2 types use the pooled
+    min-plus DP (`_allocate_two_pack_types`), 3+ types use Hall + branch-and-bound
+    (`_allocate_many_pack_types_exact`). Only if that search exceeds its node limit does it
+    fall back to brute force (tiny inventories) or the greedy `_cover_many_pack_types`, and
+    then ``heuristic_used[0]`` is set.
 
     This is called extremely often (once per candidate state in the optimizer's search),
     so it must not depend on the magnitude of `pack_inventory` counts - only on the
@@ -670,8 +979,8 @@ def _check_feasible_fast(
     DE: Schnelle Machbarkeitsprüfung: Lässt sich `items_needed` aus den vorhandenen
     Paketen decken?
 
-    Bei höchstens zwei Paketarten: exakte ganzzahlige Deckung. Bei drei oder mehr:
-    gierige Heuristik (`_cover_many_pack_types`).
+    Exakt für beliebig viele Paketarten; die gierige Heuristik greift nur, wenn die
+    exakte Suche ihr Knotenlimit überschreitet (dann wird ``heuristic_used[0]`` gesetzt).
     """
     pack_inventory = _usable_pack_inventory(pack_inventory, pack_type_options)
     pack_types = list(pack_inventory.keys())
@@ -702,6 +1011,11 @@ def _check_feasible_fast(
         )
         return ok
 
+    status, _ = _allocate_many_pack_types_exact(
+        needed_items, pack_inventory, pack_type_options, yield_cache=cache, build_allocation=False
+    )
+    if status is not None:
+        return status
     if sum(pack_inventory.values()) <= _FEASIBILITY_HEURISTIC_PACK_LIMIT:
         return _brute_pack_assignment_feasible(items_needed, pack_inventory, pack_type_options)
     _set_feasibility_heuristic_flag(heuristic_used)
@@ -716,8 +1030,8 @@ def _greedy_pack_allocation(
 ) -> tuple[bool, dict[tuple[str, str], int]]:
     """EN: Build one concrete, integer pack allocation satisfying `items_needed`.
 
-    For 1-2 pack types uses the same exact integer solvers as `_check_feasible_fast`.
-    For 3+ pack types uses the greedy `_cover_many_pack_types`. Meant to be called once
+    Uses the same exact solvers as `_check_feasible_fast` (same fallback order for 3+
+    pack types when the node limit is hit). Meant to be called once
     on the final chosen result, not inside a hot loop.
 
     DE: Erzeugt eine konkrete, ganzzahlige Paketaufteilung, die `items_needed` deckt.
@@ -748,6 +1062,11 @@ def _greedy_pack_allocation(
         return True, allocation
 
     if len(pack_types) != 2:
+        status, exact_alloc = _allocate_many_pack_types_exact(
+            needed_items, pack_inventory, pack_type_options, yield_cache=yield_cache, build_allocation=True
+        )
+        if status is not None:
+            return status, exact_alloc
         if sum(pack_inventory.values()) <= _FEASIBILITY_HEURISTIC_PACK_LIMIT:
             return _brute_pack_assignment(
                 items_needed, pack_inventory, pack_type_options, build_allocation=True
