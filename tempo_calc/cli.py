@@ -51,6 +51,7 @@ from tempo_calc.settings import (
 )
 from tempo_calc.beam import clamp_beam_width
 from tempo_calc.session import Session
+from tempo_calc.self_test import run_self_test
 from tempo_calc.teamarbeit import _ensure_teamarbeit_config, _load_teamarbeit_roster_from_profile
 
 def parse_args() -> argparse.Namespace:
@@ -168,6 +169,13 @@ def parse_args() -> argparse.Namespace:
         metavar="N",
         help="Beam-search width (default 500; raise for deeper search)",
     )
+    parser.add_argument(
+        "--self-test",
+        metavar="OUTFILE",
+        dest="self_test",
+        default=None,
+        help="Load bundled data, run a tiny optimization, write the result to OUTFILE, then exit",
+    )
     return parser.parse_args()
 
 
@@ -184,6 +192,16 @@ def main() -> None:
     args = parse_args()
     log_path = _setup_logging(verbose=args.verbose)
     logger.debug("Arguments: %s", redact_for_log(vars(args)))
+
+    if args.self_test is not None:
+        out_path = Path(args.self_test)
+        try:
+            run_self_test(out_path)
+        except Exception as exc:
+            logger.exception("Self-test failed: %s", exc)
+            raise SystemExit(1) from exc
+        logger.info("Self-test passed; wrote %s", out_path.resolve())
+        raise SystemExit(0)
 
     mysql_password = resolve_mysql_password(args.mysql_password)
     mysql_config = {

@@ -41,7 +41,11 @@ jobs:
         run: python -m PyInstaller --noconfirm --clean TempoCalculator.spec
       - name: Frozen smoke
         shell: cmd
-        run: dist\TempoCalculator\TempoCalculator.exe --version
+        run: |
+          set OUT=%RUNNER_TEMP%\tc_self_test.txt
+          dist\TempoCalculator\TempoCalculator.exe --self-test %OUT%
+          if not exist %OUT% exit /b 1
+          for %%A in (%OUT%) do if %%~zA==0 exit /b 1
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
