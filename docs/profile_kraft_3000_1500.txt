@@ -1,0 +1,23 @@
+         275399302 function calls (275399297 primitive calls) in 68.654 seconds
+
+   Ordered by: cumulative time
+   List reduced from 100 to 15 due to restriction <15>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    1.045    1.045   68.655   68.655 /workspace/tempo_calc/optimizer.py:211(optimize_pack_allocation)
+       65   29.701    0.457   65.267    1.004 /workspace/tempo_calc/optimizer.py:92(_beam_prune)
+ 24817999   12.488    0.000   26.155    0.000 /workspace/tempo_calc/optimizer.py:56(_items_component_leq)
+ 25882536    7.492    0.000   14.008    0.000 {built-in method builtins.all}
+ 85792974    6.376    0.000    6.376    0.000 /workspace/tempo_calc/optimizer.py:57(<genexpr>)
+ 65028507    5.329    0.000    5.329    0.000 {method 'append' of 'list' objects}
+ 64897145    3.967    0.000    3.967    0.000 {built-in method builtins.abs}
+        1    0.000    0.000    1.271    1.271 /workspace/tempo_calc/models.py:90(build_targets)
+        1    0.016    0.016    1.271    1.271 /workspace/tempo_calc/targets.py:68(_build_joint_amulette_schriftsteine_targets)
+        6    0.004    0.001    1.234    0.206 /workspace/tempo_calc/targets.py:31(_pareto_prune)
+     8273    0.207    0.000    1.210    0.000 {built-in method builtins.any}
+  3400809    0.662    0.000    1.003    0.000 /workspace/tempo_calc/targets.py:59(<genexpr>)
+    38388    0.060    0.000    0.864    0.000 /workspace/tempo_calc/feasibility.py:695(_check_feasible_fast)
+    38388    0.113    0.000    0.715    0.000 /workspace/tempo_calc/feasibility.py:656(_allocate_two_pack_types)
+    38388    0.170    0.000    0.438    0.000 /workspace/tempo_calc/cover_exact.py:129(allocate_two_pack)
+
+

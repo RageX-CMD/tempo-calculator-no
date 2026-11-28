@@ -4,6 +4,7 @@ import itertools
 import logging
 import math
 
+from tempo_calc.cover_exact import allocate_many, allocate_two_pack
 from tempo_calc.models import PackOption
 from tempo_calc.settings import _pack_relevant_items_needed
 
@@ -19,11 +20,9 @@ def _feasibility_uses_heuristic(
     pack_inventory: dict[str, int],
     pack_type_options: dict[str, list[PackOption]],
 ) -> bool:
-    """True when 3+ pack types use the greedy coverer instead of brute force."""
-    usable = _usable_pack_inventory(pack_inventory, pack_type_options)
-    if len(usable) <= 2:
-        return False
-    return sum(usable.values()) > _FEASIBILITY_HEURISTIC_PACK_LIMIT
+    """3+ covers are exact unless the branch-and-bound node limit is hit at runtime."""
+    del pack_inventory, pack_type_options
+    return False
 
 
 def _build_yield_cache(
@@ -665,88 +664,26 @@ def _allocate_two_pack_types(
     build_allocation: bool,
     heuristic_used: list[bool] | None = None,
 ) -> tuple[bool, dict[tuple[str, str], int]]:
-    """Exact integer two-pack cover via item-by-item Pareto DP on (A used, B needed).
-
-    Shared by `_check_feasible_fast` and `_greedy_pack_allocation` for the 2-pack case.
-    """
-    avail_a = int(pack_inventory[pA])
-    avail_b = int(pack_inventory[pB])
-    allocation: dict[tuple[str, str], int] = {}
-
-    fixed_a = 0
-    fixed_b = 0
-    dual: list[tuple[str, float, float, float, str, str]] = []
-
-    for item, need in needed_items.items():
+    """Exact 2-pack cover. Equal yields are pooled; only unequal yields use a memoized DP."""
+    del heuristic_used
+    yields: dict[str, tuple[float, str, float, str]] = {}
+    for item in needed_items:
         y_a, desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
         y_b, desc_b = _cached_item_yield(yield_cache, pack_type_options, pB, item)
-        if y_a <= 0 and y_b <= 0:
-            return False, {}
-        if y_b <= 0:
-            packs = math.ceil(need / y_a - 1e-12)
-            fixed_a += packs
-            if build_allocation and packs > 0:
-                allocation[(pA, desc_a)] = allocation.get((pA, desc_a), 0) + packs
-        elif y_a <= 0:
-            packs = math.ceil(need / y_b - 1e-12)
-            fixed_b += packs
-            if build_allocation and packs > 0:
-                allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + packs
-        else:
-            dual.append((item, float(need), y_a, y_b, desc_a, desc_b))
-
-    if fixed_a > avail_a or fixed_b > avail_b:
-        return False, {}
-
-    budget_a = avail_a - fixed_a
-    budget_b = avail_b - fixed_b
-
-    if not dual:
-        return True, {k: v for k, v in allocation.items() if v > 0} if build_allocation else allocation
-
-    if max(budget_a, budget_b) > _TWO_PACK_EXACT_MAX_BUDGET:
-        ok_legacy, alloc_legacy = _allocate_two_pack_waterfill_legacy(
-            needed_items,
-            pack_inventory,
-            pack_type_options,
-            pA,
-            pB,
-            yield_cache=yield_cache,
-            build_allocation=build_allocation,
-        )
-        if ok_legacy:
-            return ok_legacy, alloc_legacy
-
-        if not _two_pack_lp_feasible(
-            needed_items, pack_inventory, pack_type_options, pA, pB, yield_cache=yield_cache
-        ):
-            return False, {}
-
-        global _TWO_PACK_STAGE3_HITS
-        _TWO_PACK_STAGE3_HITS += 1
-        _LOG.debug("two-pack feasibility stage 3 (gap DP), hits=%s", _TWO_PACK_STAGE3_HITS)
-
-        clip_a = sum(math.ceil(need / y_a - 1e-12) for _item, need, y_a, _y_b, _da, _db in dual)
-        dp_budget_a = min(budget_a, clip_a)
-        # Checks dominate runtime: skip choice reconstruction until an allocation is required.
-        ok, choices = _two_pack_dual_frontier(
-            dual, dp_budget_a, budget_b, reconstruct=build_allocation
-        )
-        if not ok:
-            return False, {}
-    else:
-        ok, choices = _two_pack_dual_dp(dual, budget_a, budget_b)
-    if not ok:
-        return False, {}
-
-    if build_allocation:
-        for _item, a_i, b_i, desc_a, desc_b in choices:
-            if a_i > 0:
-                allocation[(pA, desc_a)] = allocation.get((pA, desc_a), 0) + a_i
-            if b_i > 0:
-                allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + b_i
-        allocation = {k: v for k, v in allocation.items() if v > 0}
-
+        yields[item] = (y_a, desc_a, y_b, desc_b)
+    ok, raw = allocate_two_pack(
+        needed_items,
+        int(pack_inventory[pA]),
+        int(pack_inventory[pB]),
+        yields,
+        build_allocation=build_allocation,
+    )
+    if not ok or not build_allocation:
+        return ok, {}
+    allocation: dict[tuple[str, str], int] = {}
+    for (side, desc), count in raw.items():
+        ptype = pA if side == "A" else pB
+        allocation[(ptype, desc)] = allocation.get((ptype, desc), 0) + count
     return True, allocation
 
 
@@ -807,11 +744,26 @@ def _check_feasible_fast(
         )
         return ok
 
-    if sum(pack_inventory.values()) <= _FEASIBILITY_HEURISTIC_PACK_LIMIT:
-        return _brute_pack_assignment_feasible(items_needed, pack_inventory, pack_type_options)
-    _set_feasibility_heuristic_flag(heuristic_used)
-    ok, _ = _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
-    return ok
+    yields_many: dict[str, list[tuple[int, float, str]]] = {}
+    for item in needed_items:
+        sources: list[tuple[int, float, str]] = []
+        for index, ptype in enumerate(pack_types):
+            y, desc = _cached_item_yield(cache, pack_type_options, ptype, item)
+            if y > 0:
+                sources.append((index, y, desc))
+        yields_many[item] = sources
+    status, _alloc = allocate_many(
+        needed_items,
+        pack_types,
+        [int(pack_inventory[t]) for t in pack_types],
+        yields_many,
+        build_allocation=False,
+    )
+    if status is None:
+        _set_feasibility_heuristic_flag(heuristic_used)
+        ok, _ = _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
+        return ok
+    return bool(status)
 
 
 def _greedy_pack_allocation(
@@ -853,11 +805,24 @@ def _greedy_pack_allocation(
         return True, allocation
 
     if len(pack_types) != 2:
-        if sum(pack_inventory.values()) <= _FEASIBILITY_HEURISTIC_PACK_LIMIT:
-            return _brute_pack_assignment(
-                items_needed, pack_inventory, pack_type_options, build_allocation=True
-            )
-        return _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
+        yields_many: dict[str, list[tuple[int, float, str]]] = {}
+        for item in needed_items:
+            sources: list[tuple[int, float, str]] = []
+            for index, ptype in enumerate(pack_types):
+                y, desc = _cached_item_yield(yield_cache, pack_type_options, ptype, item)
+                if y > 0:
+                    sources.append((index, y, desc))
+            yields_many[item] = sources
+        status, alloc = allocate_many(
+            needed_items,
+            pack_types,
+            [int(pack_inventory[t]) for t in pack_types],
+            yields_many,
+            build_allocation=True,
+        )
+        if status is None:
+            return _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
+        return bool(status), alloc
 
     pA, pB = pack_types
     return _allocate_two_pack_types(

@@ -1,54 +1,41 @@
-# Cursor battle branch vs `main` @ `7f35b8d`
+# Cursor battle branch — O1–O8
 
-Branch: **`cursor/battle-vs-claude`** (`1a362bc` and follow-up doc fix). **Not merged.**
+Branch: `cursor/battle-vs-claude`. Not merged. Baseline: `main` @ `7f35b8d`.
 
-## What changed
+## Item checklist
 
-1. Stage-3 2-pack cover uses a **sparse Pareto frontier** instead of a dense `budget_A` array. Feasibility checks skip choice reconstruction.
-2. `_pareto_filter_ab` is a linear sweep after sorting (was O(n²)).
-3. `_beam_prune` walks candidates cheapest-pack-cost first and only compares against kept states that are not more expensive.
-4. Result text for 3+ pack types says the answer is **not proven optimal** above 14 packs.
-5. Test: `test_large_budget_frontier_covers_scaled_counterexample`.
+| Item | Status on this branch |
+|------|------------------------|
+| O1 | cProfile of `kraft_3000_1500` (beam 500) saved below. Hotspot is `_beam_prune`, not target building. Feasibility is no longer the hotspot. |
+| O2 | 2-pack cover pools equal yields and runs a memoized DP only for unequal yields (`tempo_calc/cover_exact.py`). Unprofiled `kraft_3000_1500` **~29 s** (was ~189 s in the round-2 notes, ~366 s in Claude's `main` timing). Tempo unchanged at **16591**. |
+| O3 | 3+ packs use Hall's condition plus branch-and-bound. Greedy remains only if the node limit trips. `custom_third_pack` **3023 → 3027**. |
+| O4 | On 546 exact minimum pack-2 boundaries (real system costs, pack 1 in {5, 40, 150}), legacy water-fill was infeasible on **40** (7.3%). Example: Secret Scroll "starker Körper" level 14, 5× pack 1, 122× pack 2. A full optimizer run at 5× pack 1 and 400× pack 2 did **not** change tempo (4003 both ways). Random inventories (798) showed no gap. |
+| O5 | `tests/verify_against_sql.py` reads `dbtempo.sql` with sqlite3 only and checks the midgame golden, including the Amulette % of Script Stones. `verify_solution` rejects unknown keys and `end < start`. |
+| O6 | `build_gui` delegates to `TempoOptimizerApp` (`build_header`, `build_level_pages`, `build_packs_page`, `build_result_page`, `build_footer`, `_optimizer_worker`). |
+| O7 | Loaders live in `catalog.py`, `csv_loader.py`, `sqlite_loader.py`, `mysql_loader.py`. `data/__init__.py` re-exports the old names. |
+| O8 | `workflow_dispatch` added so `build-exe` can run off a tag. `gh workflow run` returned 403 in this environment, so the Windows smoke test was **not** executed here. |
 
-## Speed (`kraft_400_200`, beam 500, this machine)
+## O1 profile (`kraft_3000_1500`, beam 500, cProfile)
 
-| Step | Wall | Tempo | Stage-3 hits |
-|------|-----:|------:|-------------:|
-| Frontier, old O(n²) Pareto filter | 91.2s | 5047.5 | 4566 |
-| After linear Pareto filter | **32.0s** | 5047.5 | 4566 |
-
-cProfile on the 91s run (cumulative), top of the hot path:
+Wall **68.7 s** with the profiler (about **29 s** without it). Top cumulative functions:
 
 | cumtime | function |
 |--------:|----------|
-| 91.2s | `optimize_pack_allocation` |
-| 49.0s | `_check_feasible_fast` |
-| 47.3s | `_two_pack_dual_frontier` |
-| 39.7s | `_beam_prune` |
-| 38.2s | `_frontier_add` |
-| 18.8s | `_pareto_filter_ab` |
+| 68.7 s | `optimize_pack_allocation` |
+| 65.3 s | `_beam_prune` |
+| 26.2 s | `_items_component_leq` |
+| 1.3 s | joint Amulette + Script Stone targets |
+| 0.86 s | `_check_feasible_fast` |
+| 0.44 s | `allocate_two_pack` |
 
-`main` notes still cite ~189s for `kraft_3000_1500`. Regenerating every golden on this branch (including that case) took **~355s** total.
+Feasibility is under 1 s. The remaining cost is the beam dominance scan, which was left as on `main` so 2-pack goldens would not drop.
 
-## Golden tempos
+## Golden tempo vs `main` (beam 500)
 
-**Unchanged versus `main`’s `tests/fixtures/golden_scenarios.json`.**  
-The older table in `docs/phase3_optimizer_notes.md` (3975 / 5033.5 / 16578 / …) is behind that fixture. Do not treat those older numbers as the `main` baseline for this comparison.
+Every case is unchanged except:
 
-| Case | beam 500 (main and this branch) |
-|------|--------------------------------:|
-| kraft1_400 | 3991.0 |
-| kraft2_400 | 3999.0 |
-| kraft_400_200 | 5047.5 |
-| kraft_3000_1500 | 16591.0 |
-| midgame_levels_400_100 | 3660.5 |
-| teamarbeit_roster | 2986.0 |
-| custom_third_pack | 3023.0 |
-| kraft_60_40 | 1958.75 |
-| kraft_90_30 | 2111.5 |
+| Case | main | this branch |
+|------|-----:|------------:|
+| custom_third_pack | 3023.0 | **3027.0** |
 
-Extra (not a golden): `midgame_levels_400_100` at **beam 2000** scores **3875.5** (~267s) and passes `verify_solution`. Default beam stays 500.
-
-## Not in this branch
-
-GUI class split, data-loader file split, a live Windows `build-exe` self-test run, and an exact 3+ pack solver above 14 packs.
+That is the 3+ exact cover (same direction as a correct exact solver: Myoboku/scroll trade).

@@ -278,13 +278,14 @@ def test_three_pack_brute_feasibility_does_not_set_heuristic_flag():
     assert _feasibility_uses_heuristic(inv, opts) is False
 
 
-def test_three_pack_greedy_feasibility_sets_heuristic_flag():
+def test_three_pack_exact_does_not_set_heuristic_flag():
+    """3+ covers are exact (Hall / branch-and-bound), including inventories above 14 packs."""
     opts = _three_pack_opts()
     inv = {"PA": 5, "PB": 5, "PC": 5}
     flag: list[bool] = [False]
-    _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
-    assert flag[0] is True
-    assert _feasibility_uses_heuristic(inv, opts) is True
+    assert _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag) is True
+    assert flag[0] is False
+    assert _feasibility_uses_heuristic(inv, opts) is False
 
 
 def test_large_budget_frontier_covers_scaled_counterexample():
