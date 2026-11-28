@@ -1,6 +1,8 @@
 # Review round 2 — work log (stopped parallel agents)
 
-Branch `cursor/review-feedback-round2` merged into `main`. Parallel subagents were stopped; remaining WIP was finished by the parent agent.
+Parallel subagents were stopped; remaining WIP was finished by the parent agent, then merged to `main`.
+
+**Still open:** see [`docs/OPEN_ISSUES.md`](OPEN_ISSUES.md) (GitHub-visible checklist for the next reviewer).
 
 ## Subagent outcomes
 

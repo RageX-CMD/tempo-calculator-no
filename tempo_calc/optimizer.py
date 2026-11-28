@@ -54,10 +54,7 @@ def _resolve_inp(
 
 
 def _items_component_leq(left: tuple[float, ...], right: tuple[float, ...]) -> bool:
-    for a, b in zip(left, right, strict=True):
-        if a > b + 1e-9:
-            return False
-    return True
+    return all(a <= b + 1e-9 for a, b in zip(left, right, strict=True))
 
 
 def _format_optimality_label(
