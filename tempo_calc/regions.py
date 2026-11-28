@@ -3,7 +3,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tempo_calc.paths import DEFAULT_REGION_ID, REGIONS_PATH, logger
+from tempo_calc.paths import DEFAULT_REGION_ID, REGIONS_PATH, _resource_dir, logger
+
+
+def _region_has_data(region_id: str) -> bool:
+    """True when regions.json points at an existing SQL dump for this region."""
+    return _region_db_path(region_id) is not None
 
 def _load_region_registry() -> Dict:
     """EN: Read regions.json (id, display name, optional SQL dump path).
