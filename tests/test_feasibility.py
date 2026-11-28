@@ -285,3 +285,28 @@ def test_three_pack_greedy_feasibility_sets_heuristic_flag():
     _check_feasible_fast({"a": 30.0, "b": 30.0, "c": 30.0}, inv, opts, heuristic_used=flag)
     assert flag[0] is True
     assert _feasibility_uses_heuristic(inv, opts) is True
+
+
+def test_large_budget_frontier_covers_scaled_counterexample():
+    """Budgets above the old 96-cap still cover the asymmetric Y/X instance (and 100 copies)."""
+    opts = _make_opts({"A": [("X", 10), ("Y", 10)], "B": [("X", 10), ("Y", 1)]})
+    for copies in (1, 100):
+        need = {"Y": 5.0 * copies, "X": 10.0 * copies}
+        inv = {"A": copies, "B": copies}
+        assert _check_feasible_fast(need, inv, opts) is True
+        ok, alloc = _greedy_pack_allocation(need, inv, opts)
+        assert ok
+        got = {"X": 0, "Y": 0}
+        for (ptype, _desc), count in alloc.items():
+            for opt in opts[ptype]:
+                if opt.description == _desc or opt.item_type in need:
+                    # description is "X x10" style from _make_opts
+                    got[opt.item_type] = got.get(opt.item_type, 0) + opt.item_count * count
+        # Recount properly
+        got = {}
+        for (ptype, desc), count in alloc.items():
+            for opt in opts[ptype]:
+                if opt.description == desc:
+                    got[opt.item_type] = got.get(opt.item_type, 0) + opt.item_count * count
+        assert got.get("X", 0) + 1e-6 >= need["X"]
+        assert got.get("Y", 0) + 1e-6 >= need["Y"]

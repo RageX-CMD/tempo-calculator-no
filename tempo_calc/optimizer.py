@@ -114,26 +114,36 @@ def _beam_prune(
     else:
         candidates = new_states
 
+    # Cheapest pack-cost first so dominance only scans already-kept, not-more-expensive states.
+    ordered = sorted(candidates.keys(), key=lambda k: (pack_cost[k], -candidates[k][0]))
     survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
-    for items_tuple, payload in candidates.items():
+    survivor_costs: list[tuple[float, tuple[float, ...]]] = []
+    for items_tuple in ordered:
+        payload = candidates[items_tuple]
         tempo, summaries = payload
         cost = pack_cost[items_tuple]
         dominated = False
-        stale_keys: list[tuple[float, ...]] = []
-        for kept_items, (kept_tempo, _) in survivors.items():
-            kept_cost = pack_cost[kept_items]
-            if not dominated and kept_tempo + 1e-9 >= tempo and kept_cost <= cost + 1e-9:
-                if _items_component_leq(kept_items, items_tuple):
-                    dominated = True
-            elif tempo + 1e-9 >= kept_tempo and cost <= kept_cost + 1e-9 and _items_component_leq(
-                items_tuple, kept_items
-            ):
-                stale_keys.append(kept_items)
+        for kept_cost, kept_items in survivor_costs:
+            if kept_cost > cost + 1e-9:
+                break
+            kept_tempo = survivors[kept_items][0]
+            if kept_tempo + 1e-9 >= tempo and _items_component_leq(kept_items, items_tuple):
+                dominated = True
+                break
         if dominated:
             continue
-        for k in stale_keys:
-            del survivors[k]
+        # Drop equal-cost states this one dominates so the beam is not filled with leftovers.
+        kept_filtered: list[tuple[float, tuple[float, ...]]] = []
+        for kept_cost, kept_items in survivor_costs:
+            if abs(kept_cost - cost) <= 1e-9 and tempo + 1e-9 >= survivors[kept_items][0] and _items_component_leq(
+                items_tuple, kept_items
+            ):
+                del survivors[kept_items]
+                continue
+            kept_filtered.append((kept_cost, kept_items))
+        survivor_costs = kept_filtered
         survivors[items_tuple] = (tempo, summaries)
+        survivor_costs.append((cost, items_tuple))
 
     ranked = sorted(
         survivors.keys(),
@@ -463,8 +473,10 @@ def format_allocation_summary(
         lines.append(f"Optimizer: {optimization_meta.optimality_label}")
         if optimization_meta.feasibility_heuristic:
             lines.append(
-                "Warning: feasibility for 3+ pack types used a fast heuristic "
-                "(tiny instances are still checked exactly)."
+                "Warning: this result is NOT proven optimal. With 3 or more pack types "
+                "and more than 14 packs, feasibility uses a greedy heuristic. "
+                "A state the heuristic rejects is never searched, so tempo can be left on the table. "
+                "Inventories of 14 packs or fewer are still checked exactly."
             )
     lines.append("")
     used_inv = {k: v for k, v in (inventory_used or {}).items() if v > 0}

@@ -83,6 +83,12 @@ Large budgets use a three-stage check in `_allocate_two_pack_types`:
 | `feasibility_heuristic` | False |
 | Wall time | ~189 s |
 
+## Battle branch (`cursor/battle-vs-claude`) — do not treat as `main`
+
+Sparse Pareto frontier replaced the dense stage-3 DP. `kraft_400_200` wall time on this machine: **91s → 32s** after the linear Pareto filter. cProfile (91s run, cumulative) was dominated by `_two_pack_dual_frontier` / `_pareto_filter_ab` and `_beam_prune`, not target building.
+
+Beam 500 tempos moved (see `docs/BATTLE_CURSOR.md`). `midgame_levels_400_100` is **lower at beam 500** (3660.5 vs 3682.5) but the plan verifies, and beam 2000 on the same case reaches **3875.5**. The drop is beam truncation in a larger feasible set, not an infeasible result.
+
 ## Gaps
 
 - 3+ pack types with large inventories still use the greedy `_cover_many_pack_types` coverer for feasibility (brute force up to 14 total packs). GUI warns when that heuristic path applies.

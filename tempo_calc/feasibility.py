@@ -245,20 +245,19 @@ def _check_feasible_one_pack(
 
 
 def _pareto_filter_ab(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Keep non-dominated (A packs used, B packs needed) pairs."""
+    """Keep non-dominated (A packs used, B packs needed) pairs.
+
+    Sort by A ascending; a point survives only when its B is strictly below every earlier B.
+    """
     if not points:
         return []
-    uniq = list({(a, b) for a, b in points})
+    uniq = sorted(set(points))
     result: list[tuple[int, int]] = []
+    best_b = 10**18
     for a, b in uniq:
-        dominated = False
-        for a2, b2 in uniq:
-            if a2 <= a and b2 <= b and (a2 < a or b2 < b):
-                dominated = True
-                break
-        if not dominated:
+        if b < best_b:
             result.append((a, b))
-    result.sort()
+            best_b = b
     return result
 
 
@@ -316,7 +315,110 @@ def _two_pack_dual_dp_memoized(
     return result
 
 
+def _dual_item_ab_options_sparse(need: float, y_a: float, y_b: float, cap_a: int, cap_b: int) -> list[tuple[int, int]]:
+    """Pareto (a, b) cover points, stepping only when B drops (exact, fewer points than a dense b-loop)."""
+    if y_a <= 0 or y_b <= 0 or need <= 1e-12:
+        return [(0, 0)]
+    a_max = min(cap_a, math.ceil(need / y_a - 1e-12))
+    opts: list[tuple[int, int]] = []
+    a = 0
+    while a <= a_max:
+        remaining = need - a * y_a
+        b = 0 if remaining <= 1e-9 else math.ceil(remaining / y_b - 1e-12)
+        if b <= cap_b:
+            opts.append((a, b))
+        if b <= 0:
+            break
+        # Smallest a' > a that reduces b by at least 1.
+        a_next = math.ceil((need - (b - 1) * y_b) / y_a - 1e-12)
+        a = max(a + 1, a_next)
+    if not opts:
+        return []
+    return _pareto_filter_ab(opts)
+
+
+def _frontier_add(
+    frontier: list[tuple[int, int]],
+    points: list[tuple[int, int]],
+    budget_a: int,
+    budget_b: int,
+) -> list[tuple[int, int]]:
+    """Merge a Pareto frontier with one item's (da, db) options. Costs only increase."""
+    if not frontier or not points:
+        return []
+    merged: list[tuple[int, int]] = []
+    for a0, b0 in frontier:
+        for da, db in points:
+            a_new = a0 + da
+            b_new = b0 + db
+            if a_new <= budget_a and b_new <= budget_b:
+                merged.append((a_new, b_new))
+    return _pareto_filter_ab(merged)
+
+
+def _two_pack_dual_frontier(
+    dual: list[tuple[str, float, float, float, str, str]],
+    budget_a: int,
+    budget_b: int,
+    *,
+    reconstruct: bool,
+) -> tuple[bool, list[_DualChoice]]:
+    """Exact 2-pool cover via a 2D Pareto frontier (sparse; no dense A-index array)."""
+    frontier: list[tuple[int, int]] = [(0, 0)]
+    # Choice layers only when an allocation must be rebuilt (rare vs feasibility checks).
+    layers: list[list[tuple[int, int]]] = []
+    option_layers: list[list[tuple[int, int]]] = []
+    names: list[tuple[str, str, str]] = []
+    for item, need, y_a, y_b, desc_a, desc_b in dual:
+        opts = _dual_item_ab_options_sparse(need, y_a, y_b, budget_a, budget_b)
+        if reconstruct:
+            layers.append(frontier)
+            option_layers.append(opts)
+            names.append((item, desc_a, desc_b))
+        frontier = _frontier_add(frontier, opts, budget_a, budget_b)
+        if not frontier:
+            return False, []
+    if not reconstruct:
+        return True, []
+
+    # Walk back from the cheapest frontier point (fewest packs, then fewer A).
+    frontier.sort(key=lambda ab: (ab[0] + ab[1], ab[0]))
+    target_a, target_b = frontier[0]
+    choices_rev: list[_DualChoice] = []
+    for (item, desc_a, desc_b), prev, opts in zip(
+        reversed(names), reversed(layers), reversed(option_layers), strict=True
+    ):
+        found = False
+        for a0, b0 in prev:
+            for da, db in opts:
+                if a0 + da == target_a and b0 + db == target_b:
+                    choices_rev.append((item, da, db, desc_a, desc_b))
+                    target_a, target_b = a0, b0
+                    found = True
+                    break
+            if found:
+                break
+        if not found:
+            return True, []
+    choices_rev.reverse()
+    return True, choices_rev
+
+
 def _two_pack_dual_dp(
+    dual: list[tuple[str, float, float, float, str, str]],
+    budget_a: int,
+    budget_b: int,
+) -> tuple[bool, list[_DualChoice]]:
+    """Exact dual-item cover. Dense DP only for tiny budgets; otherwise a Pareto frontier."""
+    if budget_a <= 96 and budget_b <= 96:
+        return _two_pack_dual_dp_dense(dual, budget_a, budget_b)
+    # Feasibility is the hot path. Rebuild choices only when the caller needs an allocation
+    # and the frontier says yes — still exact.
+    ok, _choices = _two_pack_dual_frontier(dual, budget_a, budget_b, reconstruct=True)
+    return ok, _choices
+
+
+def _two_pack_dual_dp_dense(
     dual: list[tuple[str, float, float, float, str, str]],
     budget_a: int,
     budget_b: int,
@@ -626,7 +728,10 @@ def _allocate_two_pack_types(
 
         clip_a = sum(math.ceil(need / y_a - 1e-12) for _item, need, y_a, _y_b, _da, _db in dual)
         dp_budget_a = min(budget_a, clip_a)
-        ok, choices = _two_pack_dual_dp_memoized(dual, dp_budget_a, budget_b)
+        # Checks dominate runtime: skip choice reconstruction until an allocation is required.
+        ok, choices = _two_pack_dual_frontier(
+            dual, dp_budget_a, budget_b, reconstruct=build_allocation
+        )
         if not ok:
             return False, {}
     else:
