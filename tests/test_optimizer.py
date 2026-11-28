@@ -8,6 +8,7 @@ import pytest
 
 from tempo_calc.models import LevelRequirement, OptimizerInput, PackOption, PowerSystem
 from tempo_calc.optimizer import optimize_pack_allocation
+from tests.verify_solution import verify_solution
 
 # Goldens regenerated with default beam_width=500 (see golden_scenarios.json).
 _GOLDEN_BEAM500_TEMPO = {
@@ -78,6 +79,13 @@ def test_tiny_system_matches_exhaustive():
     _alloc, tempo, _summaries, _inv, meta = optimize_pack_allocation(optimizer_input=inp)
     assert tempo == pytest.approx(exhaustive)
     assert meta.optimality_label == "optimal (proven)"
+    verify_solution(
+        inp,
+        allocation=_alloc,
+        total_tempo=tempo,
+        summaries=_summaries,
+        inventory_used=_inv,
+    )
 
 
 def test_wider_beam_does_not_drop_below_default_golden_kraft_mixed(eu_optimizer):

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import power_pack_optimizer as opt
+from tests.verify_solution import verify_solution
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 GOLDEN = json.loads((FIXTURES / "golden_scenarios.json").read_text(encoding="utf-8"))
@@ -158,3 +159,10 @@ def test_golden_scenario(case, eu_optimizer, monkeypatch):
     assert got["inventory_used"] == case["inventory_used"]
     # Compare end levels / gains without requiring identical key order beyond JSON load
     assert got["summaries"] == case["summaries"]
+    verify_solution(
+        opt_in,
+        allocation=alloc,
+        total_tempo=tempo,
+        summaries=summaries,
+        inventory_used=inv_used,
+    )
