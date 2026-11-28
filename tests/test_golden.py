@@ -64,6 +64,19 @@ CASE_INPUTS = {
         "packs": {"Kampfkraft Paket": 400, "Kampfkraft Paket 2": 200},
         "levels": "zero",
     },
+    "kraft_60_40": {
+        "packs": {"Kampfkraft Paket": 60, "Kampfkraft Paket 2": 40},
+        "levels": "zero",
+    },
+    "kraft_90_30": {
+        "packs": {"Kampfkraft Paket": 90, "Kampfkraft Paket 2": 30},
+        "levels": "zero",
+    },
+    "kraft_60_40_loose": {
+        "packs": {"Kampfkraft Paket": 60, "Kampfkraft Paket 2": 40},
+        "levels": "zero",
+        "items": {"training_potion": 200, "cave_key": 80},
+    },
     "kraft_3000_1500": {
         "packs": {"Kampfkraft Paket": 3000, "Kampfkraft Paket 2": 1500},
         "levels": "zero",

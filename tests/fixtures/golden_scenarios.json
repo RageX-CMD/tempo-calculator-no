@@ -2,15 +2,14 @@
   "version": 1,
   "cases": [
     {
-      "id": "zero_packs",
       "total_tempo": 0.0,
       "allocation": [],
       "summaries": {},
       "inventory_used": {},
-      "packs_used": 0
+      "packs_used": 0,
+      "id": "zero_packs"
     },
     {
-      "id": "kraft1_400",
       "total_tempo": 3975.0,
       "allocation": [
         {
@@ -106,19 +105,19 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_wunderhande": {
           "start": 0,
           "end": 2,
           "speed_gained": 16.0,
-          "system_name": "Geheimrolle: Wunderh\u00e4nde"
+          "system_name": "Geheimrolle: Wunderhände"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 3,
           "speed_gained": 39.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -200,10 +199,10 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 400
+      "packs_used": 400,
+      "id": "kraft1_400"
     },
     {
-      "id": "kraft2_400",
       "total_tempo": 3983.0,
       "allocation": [
         {
@@ -286,13 +285,13 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -380,10 +379,10 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 400
+      "packs_used": 400,
+      "id": "kraft2_400"
     },
     {
-      "id": "kraft_400_200",
       "total_tempo": 5033.5,
       "allocation": [
         {
@@ -488,7 +487,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Raumrei\u00dfender Blitz"
+          "system_name": "Geheimrolle: Raumreißender Blitz"
         },
         "geheimrolle_todesschlag": {
           "start": 0,
@@ -500,13 +499,13 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -594,10 +593,469 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 600
+      "packs_used": 600,
+      "id": "kraft_400_200"
     },
     {
-      "id": "kraft_3000_1500",
+      "total_tempo": 1939.5,
+      "allocation": [
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Cave Key x20",
+          "count": 20
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Experience of Mt. Myoboku x25",
+          "count": 4
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Gift of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Low Refine Marks x20",
+          "count": 15
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Mid Refine Marks x12",
+          "count": 17
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Wisdom of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Amulet Stones x2",
+          "count": 25
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Cave Key x20",
+          "count": 13
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Harvest of Mt. Myoboku x25",
+          "count": 2
+        }
+      ],
+      "summaries": {
+        "amulette": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 205.5,
+          "system_name": "Amulets"
+        },
+        "myoboku_balance": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Balance Training"
+        },
+        "myoboku_control": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Control"
+        },
+        "myoboku_tai": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Tai Training"
+        },
+        "myoboku_toad": {
+          "start": 0,
+          "end": 4,
+          "speed_gained": 80.0,
+          "system_name": "Myoboku Toad Handshake"
+        },
+        "schriftstein_1": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 1"
+        },
+        "schriftstein_2": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 2"
+        },
+        "schriftstein_3": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 3"
+        },
+        "schriftstein_4": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 4"
+        },
+        "schriftstein_5": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 5"
+        },
+        "veredelung_helm": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Helm"
+        },
+        "veredelung_kette": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Necklace"
+        },
+        "veredelung_klinge": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Blade"
+        },
+        "veredelung_ruestung": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Armor"
+        },
+        "veredelung_schriftrolle": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Scroll"
+        }
+      },
+      "inventory_used": {},
+      "packs_used": 100,
+      "id": "kraft_60_40"
+    },
+    {
+      "total_tempo": 2108.0,
+      "allocation": [
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Cave Key x20",
+          "count": 47
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Experience of Mt. Myoboku x25",
+          "count": 4
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Gift of Mt. Myoboku x25",
+          "count": 5
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Low Refine Marks x20",
+          "count": 15
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Mid Refine Marks x12",
+          "count": 17
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Wisdom of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Amulet Stones x2",
+          "count": 25
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Cave Key x20",
+          "count": 3
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Harvest of Mt. Myoboku x25",
+          "count": 2
+        }
+      ],
+      "summaries": {
+        "amulette": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 237.0,
+          "system_name": "Amulets"
+        },
+        "myoboku_balance": {
+          "start": 0,
+          "end": 4,
+          "speed_gained": 80.0,
+          "system_name": "Myoboku Balance Training"
+        },
+        "myoboku_control": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Control"
+        },
+        "myoboku_tai": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Tai Training"
+        },
+        "myoboku_toad": {
+          "start": 0,
+          "end": 4,
+          "speed_gained": 80.0,
+          "system_name": "Myoboku Toad Handshake"
+        },
+        "schriftstein_1": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 1"
+        },
+        "schriftstein_2": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 2"
+        },
+        "schriftstein_3": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 3"
+        },
+        "schriftstein_4": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 4"
+        },
+        "schriftstein_5": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 5"
+        },
+        "veredelung_helm": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Helm"
+        },
+        "veredelung_kette": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Necklace"
+        },
+        "veredelung_klinge": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Blade"
+        },
+        "veredelung_ruestung": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Armor"
+        },
+        "veredelung_schriftrolle": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Scroll"
+        }
+      },
+      "inventory_used": {},
+      "packs_used": 120,
+      "id": "kraft_90_30"
+    },
+    {
+      "total_tempo": 1971.0,
+      "allocation": [
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Cave Key x20",
+          "count": 8
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Experience of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Gift of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Low Refine Marks x20",
+          "count": 15
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Mid Refine Marks x12",
+          "count": 29
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Secret Scroll Fragments x15",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket",
+          "description": "Wisdom of Mt. Myoboku x25",
+          "count": 2
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Amulet Stones x2",
+          "count": 10
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Bottles of Truth x10",
+          "count": 1
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Cave Key x20",
+          "count": 27
+        },
+        {
+          "pack_type": "Kampfkraft Paket 2",
+          "description": "Harvest of Mt. Myoboku x25",
+          "count": 2
+        }
+      ],
+      "summaries": {
+        "amulette": {
+          "start": 0,
+          "end": 2,
+          "speed_gained": 108.0,
+          "system_name": "Amulets"
+        },
+        "geheimrolle_detonation": {
+          "start": 0,
+          "end": 2,
+          "speed_gained": 18.0,
+          "system_name": "Geheimrolle: Detonation"
+        },
+        "geheimrolle_zerstorungsmacht": {
+          "start": 0,
+          "end": 2,
+          "speed_gained": 18.0,
+          "system_name": "Geheimrolle: Zerstörungsmacht"
+        },
+        "myoboku_balance": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Balance Training"
+        },
+        "myoboku_control": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Control"
+        },
+        "myoboku_tai": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Tai Training"
+        },
+        "myoboku_toad": {
+          "start": 0,
+          "end": 3,
+          "speed_gained": 48.0,
+          "system_name": "Myoboku Toad Handshake"
+        },
+        "schriftstein_1": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 1"
+        },
+        "schriftstein_2": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 2"
+        },
+        "schriftstein_3": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 130.0,
+          "system_name": "Script Stone 3"
+        },
+        "schriftstein_4": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 4"
+        },
+        "schriftstein_5": {
+          "start": 0,
+          "end": 7,
+          "speed_gained": 165.0,
+          "system_name": "Script Stone 5"
+        },
+        "veredelung_helm": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 210.0,
+          "system_name": "Refine Helm"
+        },
+        "veredelung_kette": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Necklace"
+        },
+        "veredelung_klinge": {
+          "start": 0,
+          "end": 6,
+          "speed_gained": 210.0,
+          "system_name": "Refine Blade"
+        },
+        "veredelung_ruestung": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Armor"
+        },
+        "veredelung_schriftrolle": {
+          "start": 0,
+          "end": 5,
+          "speed_gained": 165.0,
+          "system_name": "Refine Scroll"
+        }
+      },
+      "inventory_used": {
+        "cave_key": 80.0
+      },
+      "packs_used": 100,
+      "id": "kraft_60_40_loose"
+    },
+    {
       "total_tempo": 16578.0,
       "allocation": [
         {
@@ -684,7 +1142,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 16.0,
-          "system_name": "Geheimrolle: Kampff\u00e4hig"
+          "system_name": "Geheimrolle: Kampffähig"
         },
         "geheimrolle_kettenangriff": {
           "start": 0,
@@ -714,7 +1172,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Raumrei\u00dfender Blitz"
+          "system_name": "Geheimrolle: Raumreißender Blitz"
         },
         "geheimrolle_todesschlag": {
           "start": 0,
@@ -726,19 +1184,19 @@
           "start": 0,
           "end": 3,
           "speed_gained": 39.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_wunderhande": {
           "start": 0,
           "end": 2,
           "speed_gained": 16.0,
-          "system_name": "Geheimrolle: Wunderh\u00e4nde"
+          "system_name": "Geheimrolle: Wunderhände"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 4,
           "speed_gained": 62.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -826,10 +1284,10 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 4500
+      "packs_used": 4500,
+      "id": "kraft_3000_1500"
     },
     {
-      "id": "midgame_levels_400_100",
       "total_tempo": 3682.5,
       "allocation": [
         {
@@ -928,19 +1386,19 @@
           "start": 0,
           "end": 3,
           "speed_gained": 39.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_wunderhande": {
           "start": 0,
           "end": 2,
           "speed_gained": 16.0,
-          "system_name": "Geheimrolle: Wunderh\u00e4nde"
+          "system_name": "Geheimrolle: Wunderhände"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 3,
           "speed_gained": 39.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 2,
@@ -1022,10 +1480,10 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 500
+      "packs_used": 500,
+      "id": "midgame_levels_400_100"
     },
     {
-      "id": "teamarbeit_roster",
       "total_tempo": 2949.5,
       "allocation": [
         {
@@ -1162,10 +1620,10 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 200
+      "packs_used": 200,
+      "id": "teamarbeit_roster"
     },
     {
-      "id": "loose_items",
       "total_tempo": 1666.25,
       "allocation": [
         {
@@ -1226,7 +1684,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -1311,10 +1769,10 @@
         "amulet_stone": 20.0,
         "cave_key": 200.0
       },
-      "packs_used": 50
+      "packs_used": 50,
+      "id": "loose_items"
     },
     {
-      "id": "custom_third_pack",
       "total_tempo": 2978.0,
       "allocation": [
         {
@@ -1407,13 +1865,13 @@
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: T\u00f6dlicher Angriff"
+          "system_name": "Geheimrolle: Tödlicher Angriff"
         },
         "geheimrolle_zerstorungsmacht": {
           "start": 0,
           "end": 2,
           "speed_gained": 18.0,
-          "system_name": "Geheimrolle: Zerst\u00f6rungsmacht"
+          "system_name": "Geheimrolle: Zerstörungsmacht"
         },
         "myoboku_balance": {
           "start": 0,
@@ -1501,7 +1959,8 @@
         }
       },
       "inventory_used": {},
-      "packs_used": 230
+      "packs_used": 230,
+      "id": "custom_third_pack"
     }
   ]
 }

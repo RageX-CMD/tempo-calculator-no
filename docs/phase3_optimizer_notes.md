@@ -16,6 +16,38 @@
 
 Regenerated in `tests/fixtures/golden_scenarios.json`.
 
+## Golden tempo review round 2 #2 (after three-stage 2-pack fix)
+
+Re-run all goldens with beam 500; existing cases **unchanged** (no tempo drops). Added small
+inventories where the 2-pool DP budget stays under the legacy cutoff (≤96 per dual pool).
+
+| Case | Before (#1 pre-fix) | After (#1) | Δ |
+|------|--------------------:|-----------:|--:|
+| zero_packs | 0.0 | 0.0 | 0 |
+| kraft1_400 | 3975.0 | 3975.0 | 0 |
+| kraft2_400 | 3983.0 | 3983.0 | 0 |
+| kraft_400_200 | 5033.5 | 5033.5 | 0 |
+| kraft_3000_1500 | 16578.0 | 16578.0 | 0 |
+| midgame_levels_400_100 | 3682.5 | 3682.5 | 0 |
+| teamarbeit_roster | 2949.5 | 2949.5 | 0 |
+| loose_items | 1666.25 | 1666.25 | 0 |
+| custom_third_pack | 2978.0 | 2978.0 | 0 |
+| kraft_60_40 | — | 1939.5 | (new) |
+| kraft_90_30 | — | 2108.0 | (new) |
+| kraft_60_40_loose | — | 1971.0 | (new) |
+
+### Legacy-only vs exact (simulated pre-gap path, same inventories)
+
+| Case | Legacy tempo | Exact (after #1) | Δ |
+|------|-------------:|-----------------:|--:|
+| kraft_60_40 | 1939.5 | 1939.5 | 0 |
+| kraft_90_30 | 2108.0 | 2108.0 | 0 |
+| kraft_60_40_loose | 1971.0 | 1971.0 | 0 |
+| kraft_400_200 | 5033.5 | 5033.5 | 0 |
+
+Small-pack cases already use the exact DP solver most of the time; the bug’s effect is pruning
+infeasible branches on large inventories (hence unchanged beam-500 goldens on 400+ packs).
+
 ## Timing (`time.perf_counter`)
 
 `kraft_3000_1500` (3000/1500 packs, beam 500):
