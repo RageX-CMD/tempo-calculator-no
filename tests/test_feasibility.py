@@ -202,3 +202,31 @@ def test_two_pack_fast_implies_brute_when_one_reward_per_item(n_types: int):
         if not _check_feasible_fast(need, inv, opts):
             continue
         assert _brute_feasible(need, inv, opts), f"false positive need={need} inv={inv}"
+
+
+_ASYMMETRIC_YIELDS = [1, 3, 5, 10, 13, 15, 25]
+
+
+@pytest.mark.parametrize("n_types", [1, 2, 3])
+@pytest.mark.parametrize("seed", [0, 1, 7, 42, 99, 1337])
+def test_brute_true_implies_fast(n_types: int, seed: int):
+    """Whenever brute assignment succeeds, fast feasibility must agree (no false negatives)."""
+    rng = random.Random(seed * 17 + n_types)
+    items = ["training_potion", "cave_key", "secret_scroll_fragment"][: max(1, n_types)]
+    checked = 0
+    for _ in range(80):
+        pack_spec = {
+            f"P{i}": [(item, rng.choice(_ASYMMETRIC_YIELDS)) for item in items] for i in range(n_types)
+        }
+        opts = _make_opts(pack_spec)
+        inv = {f"P{i}": rng.randint(0, 3) for i in range(n_types)}
+        if sum(inv.values()) == 0 or sum(inv.values()) > 8:
+            continue
+        need = {item: float(rng.randint(1, 40)) for item in items}
+        if not _brute_feasible(need, inv, opts):
+            continue
+        checked += 1
+        assert _check_feasible_fast(need, inv, opts), (
+            f"false negative n_types={n_types} seed={seed} need={need} inv={inv}"
+        )
+    assert checked > 0, f"no brute-feasible instances sampled for n_types={n_types} seed={seed}"
