@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import itertools
+import logging
 import math
 
 from tempo_calc.models import PackOption
 from tempo_calc.settings import _pack_relevant_items_needed
+
+_LOG = logging.getLogger(__name__)
+
+_TWO_PACK_STAGE3_HITS = 0
+_TWO_PACK_DP_GAP_MEMO: dict[tuple[object, ...], tuple[bool, list]] = {}
 
 _FEASIBILITY_HEURISTIC_PACK_LIMIT = 14
 
@@ -279,6 +285,37 @@ def _dual_item_ab_options(
 _DualChoice = tuple[str, int, int, str, str]
 
 
+def reset_two_pack_stage3_hit_count() -> None:
+    global _TWO_PACK_STAGE3_HITS
+    _TWO_PACK_STAGE3_HITS = 0
+    _TWO_PACK_DP_GAP_MEMO.clear()
+
+
+def two_pack_stage3_hit_count() -> int:
+    return _TWO_PACK_STAGE3_HITS
+
+
+def _dual_gap_memo_key(
+    dual: list[tuple[str, float, float, float, str, str]], budget_a: int, budget_b: int
+) -> tuple[object, ...]:
+    items_key = tuple((item, round(need, 9), y_a, y_b) for item, need, y_a, y_b, _da, _db in dual)
+    return (items_key, budget_a, budget_b)
+
+
+def _two_pack_dual_dp_memoized(
+    dual: list[tuple[str, float, float, float, str, str]],
+    budget_a: int,
+    budget_b: int,
+) -> tuple[bool, list[_DualChoice]]:
+    key = _dual_gap_memo_key(dual, budget_a, budget_b)
+    hit = _TWO_PACK_DP_GAP_MEMO.get(key)
+    if hit is not None:
+        return hit
+    result = _two_pack_dual_dp(dual, budget_a, budget_b)
+    _TWO_PACK_DP_GAP_MEMO[key] = result
+    return result
+
+
 def _two_pack_dual_dp(
     dual: list[tuple[str, float, float, float, str, str]],
     budget_a: int,
@@ -329,6 +366,63 @@ def _two_pack_dual_dp(
     return True, choices
 
 
+def _two_pack_lp_feasible(
+    needed_items: dict[str, float],
+    pack_inventory: dict[str, int],
+    pack_type_options: dict[str, list[PackOption]],
+    pA: str,
+    pB: str,
+    *,
+    yield_cache: dict[tuple[str, str], tuple[float, str]] | None,
+) -> bool:
+    """Continuous water-fill relaxation (no ceil): infeasible LP => definite infeasible integer cover."""
+    avail_a = float(pack_inventory[pA])
+    avail_b = float(pack_inventory[pB])
+    used_a: dict[str, float] = {}
+    dual_items: list[tuple[float, float, str]] = []
+
+    for item, need in needed_items.items():
+        y_a, _ = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+        y_b, _ = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+        if y_a <= 0 and y_b <= 0:
+            return False
+        if y_b <= 0:
+            used_a[item] = need / y_a
+        elif y_a <= 0:
+            continue
+        else:
+            dual_items.append((y_a / y_b, need / y_a, item))
+
+    if sum(used_a.values()) > avail_a + 1e-9:
+        return False
+
+    remaining_a = avail_a - sum(used_a.values())
+    dual_items.sort(key=lambda entry: entry[0], reverse=True)
+    dual_a_used: dict[str, float] = {}
+    for _rate, max_useful_a, item in dual_items:
+        use_a = min(remaining_a, max_useful_a) if remaining_a > 0 else 0.0
+        dual_a_used[item] = use_a
+        remaining_a -= use_a
+
+    total_a = 0.0
+    total_b = 0.0
+    for item, need in needed_items.items():
+        y_a, _ = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+        y_b, _ = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+        a_amount = used_a.get(item, dual_a_used.get(item, 0.0))
+        xa = a_amount if a_amount > 0 else 0.0
+        if y_a > 0:
+            total_a += xa
+        covered = xa * y_a if y_a > 0 else 0.0
+        remaining_need = max(0.0, need - covered)
+        if remaining_need > 1e-9:
+            if y_b <= 0:
+                return False
+            total_b += remaining_need / y_b
+
+    return total_a <= avail_a + 1e-9 and total_b <= avail_b + 1e-9
+
+
 def _allocate_two_pack_waterfill_legacy(
     needed_items: dict[str, float],
     pack_inventory: dict[str, int],
@@ -373,6 +467,8 @@ def _allocate_two_pack_waterfill_legacy(
     total_b = 0
     pending_b: dict[tuple[str, str], int] = {}
     item_a_packs: dict[str, int] = {}
+    item_b_packs: dict[str, int] = {}
+    item_need: dict[str, float] = {k: float(v) for k, v in needed_items.items()}
 
     for item, need in needed_items.items():
         y_a, desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
@@ -390,6 +486,7 @@ def _allocate_two_pack_waterfill_legacy(
             if y_b <= 0:
                 return False, {}
             xb = math.ceil(remaining_need / y_b - 1e-12)
+            item_b_packs[item] = xb
             if build_allocation:
                 pending_b[(pB, desc_b)] = pending_b.get((pB, desc_b), 0) + xb
             total_b += xb
@@ -405,25 +502,46 @@ def _allocate_two_pack_waterfill_legacy(
             if over_a <= 0 and over_b <= 0:
                 break
             if over_a > 0:
-                shifted = False
-                for item in list(needed_items.keys()):
-                    y_a, desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
-                    y_b, desc_b = _cached_item_yield(yield_cache, pack_type_options, pB, item)
-                    if y_a > 0 and y_b > 0 and item_a_packs.get(item, 0) > 0:
-                        item_a_packs[item] -= 1
-                        if build_allocation:
-                            key_a = (pA, desc_a)
-                            allocation[key_a] = allocation.get(key_a, 0) - 1
-                        total_a -= 1
-                        extra_b = math.ceil(y_a / y_b - 1e-12)
-                        if build_allocation:
-                            key_b = (pB, desc_b)
-                            allocation[key_b] = allocation.get(key_b, 0) + extra_b
-                        total_b += extra_b
-                        shifted = True
-                        break
-                if not shifted:
+                best_item: str | None = None
+                best_delta: int | None = None
+                for item, need in item_need.items():
+                    y_a, _desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+                    y_b, _desc_b = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+                    xa = item_a_packs.get(item, 0)
+                    if y_a <= 0 or y_b <= 0 or xa <= 0:
+                        continue
+                    covered_old = xa * y_a
+                    rem_old = max(0.0, need - covered_old)
+                    b_old = item_b_packs.get(
+                        item, math.ceil(rem_old / y_b - 1e-12) if rem_old > 1e-9 else 0
+                    )
+                    covered_new = (xa - 1) * y_a
+                    rem_new = max(0.0, need - covered_new)
+                    b_new = math.ceil(rem_new / y_b - 1e-12) if rem_new > 1e-9 else 0
+                    delta = b_new - b_old
+                    if best_delta is None or delta < best_delta:
+                        best_delta = delta
+                        best_item = item
+                if best_item is None or best_delta is None:
                     return False, {}
+                item = best_item
+                need = item_need[item]
+                y_a, desc_a = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+                y_b, desc_b = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+                item_a_packs[item] -= 1
+                if build_allocation:
+                    key_a = (pA, desc_a)
+                    allocation[key_a] = allocation.get(key_a, 0) - 1
+                total_a -= 1
+                old_b = item_b_packs.get(item, 0)
+                covered = item_a_packs[item] * y_a
+                rem = max(0.0, need - covered)
+                new_b = math.ceil(rem / y_b - 1e-12) if rem > 1e-9 else 0
+                item_b_packs[item] = new_b
+                total_b += new_b - old_b
+                if build_allocation:
+                    key_b = (pB, desc_b)
+                    allocation[key_b] = allocation.get(key_b, 0) - old_b + new_b
             elif over_b > 0:
                 return False, {}
         if total_a > pack_inventory[pA] or total_b > pack_inventory[pB]:
@@ -485,10 +603,7 @@ def _allocate_two_pack_types(
         return True, {k: v for k, v in allocation.items() if v > 0} if build_allocation else allocation
 
     if max(budget_a, budget_b) > _TWO_PACK_EXACT_MAX_BUDGET:
-        # Review P1#3: legacy water-fill is heuristic; exact DP is capped at 96 per pool.
-        # TODO: raise _TWO_PACK_EXACT_MAX_BUDGET when runtime allows (see phase3_optimizer_notes).
-        _set_feasibility_heuristic_flag(heuristic_used)
-        return _allocate_two_pack_waterfill_legacy(
+        ok_legacy, alloc_legacy = _allocate_two_pack_waterfill_legacy(
             needed_items,
             pack_inventory,
             pack_type_options,
@@ -497,8 +612,25 @@ def _allocate_two_pack_types(
             yield_cache=yield_cache,
             build_allocation=build_allocation,
         )
+        if ok_legacy:
+            return ok_legacy, alloc_legacy
 
-    ok, choices = _two_pack_dual_dp(dual, budget_a, budget_b)
+        if not _two_pack_lp_feasible(
+            needed_items, pack_inventory, pack_type_options, pA, pB, yield_cache=yield_cache
+        ):
+            return False, {}
+
+        global _TWO_PACK_STAGE3_HITS
+        _TWO_PACK_STAGE3_HITS += 1
+        _LOG.debug("two-pack feasibility stage 3 (gap DP), hits=%s", _TWO_PACK_STAGE3_HITS)
+
+        clip_a = sum(math.ceil(need / y_a - 1e-12) for _item, need, y_a, _y_b, _da, _db in dual)
+        dp_budget_a = min(budget_a, clip_a)
+        ok, choices = _two_pack_dual_dp_memoized(dual, dp_budget_a, budget_b)
+        if not ok:
+            return False, {}
+    else:
+        ok, choices = _two_pack_dual_dp(dual, budget_a, budget_b)
     if not ok:
         return False, {}
 

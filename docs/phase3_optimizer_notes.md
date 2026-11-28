@@ -25,6 +25,26 @@ Regenerated in `tests/fixtures/golden_scenarios.json`.
 | Before yield-cache reuse (post Phase 3 feasibility) | ~24.5s |
 | After P3#13 shared yield cache per optimize run | ~24.35s (agent env, 2026-11-28) |
 
+## Two-pack feasibility (review round 2, item #1)
+
+Large budgets use a three-stage check in `_allocate_two_pack_types`:
+
+1. Legacy water-fill + repair; a concrete allocation means **True** (no false positive).
+2. If legacy is **False**, continuous LP relaxation (water-fill without ceil); LP infeasible ⇒ definite **False**.
+3. Gap only (LP feasible, legacy **False**): exact dual-item DP with A budget clipped to
+   `sum(ceil(need_i / yA_i))` over dual items (memoized). Counted via `two_pack_stage3_hit_count()`.
+
+`heuristic_used` for 2-pack paths is no longer set from the legacy shortcut.
+
+### Stage-3 hit count (`kraft_3000_1500`, beam 500)
+
+| Metric | Value (this env, 2026-11-28) |
+|--------|------------------------------|
+| Stage-3 DP invocations | 5612 |
+| Result tempo | 16578.0 |
+| `feasibility_heuristic` | False |
+| Wall time | ~189 s |
+
 ## Gaps
 
 - 3+ pack types with large inventories still use the greedy `_cover_many_pack_types` coverer for feasibility (brute force up to 14 total packs). GUI warns when that heuristic path applies.
