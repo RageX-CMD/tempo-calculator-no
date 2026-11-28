@@ -50,27 +50,30 @@ def _resolve_inp(
                 beam_width=beam_width,
             )
         return optimizer_input
-    from tempo_calc.models import (
-        TEAMARBEIT_COST_PER_NODE,
-        TEAMARBEIT_LEVEL_CONFIG,
-        current_levels,
-        power_systems,
-        teamarbeit_roster,
-    )
+    raise TypeError("optimizer_input is required (module-level session globals were removed)")
 
-    if pack_inventory is None or pack_type_options is None:
-        raise TypeError("pack_inventory and pack_type_options required when optimizer_input is omitted")
-    return OptimizerInput(
-        systems=tuple(power_systems),
-        current_levels=dict(current_levels),
-        roster=dict(teamarbeit_roster),
-        pack_inventory=dict(pack_inventory),
-        pack_options=pack_type_options,
-        item_inventory=dict(item_inventory or {}),
-        teamarbeit_costs=dict(TEAMARBEIT_COST_PER_NODE),
-        teamarbeit_level_config=dict(TEAMARBEIT_LEVEL_CONFIG),
-        beam_width=beam_width if beam_width is not None else 500,
-    )
+
+def _items_component_leq(left: tuple[float, ...], right: tuple[float, ...]) -> bool:
+    return all(a <= b + 1e-9 for a, b in zip(left, right, strict=True))
+
+
+def _format_optimality_label(
+    *,
+    beam: int,
+    proven: bool,
+    beam_truncated: bool,
+    feasibility_heuristic: bool,
+) -> str:
+    if proven:
+        return "optimal (proven)"
+    reasons: list[str] = []
+    if beam_truncated:
+        reasons.append(f"beam {beam}")
+    if feasibility_heuristic:
+        reasons.append("heuristic feasibility")
+    if not reasons:
+        return "best found"
+    return "best found (" + ", ".join(reasons) + ")"
 
 
 def _estimate_min_packs(
@@ -113,30 +116,24 @@ def _beam_prune(
 
     survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
     for items_tuple, payload in candidates.items():
-        tempo, _ = payload
+        tempo, summaries = payload
         cost = pack_cost[items_tuple]
         dominated = False
+        stale_keys: list[tuple[float, ...]] = []
         for kept_items, (kept_tempo, _) in survivors.items():
             kept_cost = pack_cost[kept_items]
-            if kept_tempo + 1e-9 < tempo:
-                continue
-            if kept_cost > cost + 1e-9:
-                continue
-            if all(p <= i + 1e-9 for p, i in zip(kept_items, items_tuple, strict=True)):
-                dominated = True
-                break
+            if not dominated and kept_tempo + 1e-9 >= tempo and kept_cost <= cost + 1e-9:
+                if _items_component_leq(kept_items, items_tuple):
+                    dominated = True
+            elif tempo + 1e-9 >= kept_tempo and cost <= kept_cost + 1e-9 and _items_component_leq(
+                items_tuple, kept_items
+            ):
+                stale_keys.append(kept_items)
         if dominated:
             continue
-        stale = [
-            k
-            for k, (kt, _) in survivors.items()
-            if tempo + 1e-9 >= kt
-            and cost <= pack_cost[k] + 1e-9
-            and all(i <= p + 1e-9 for p, i in zip(items_tuple, k, strict=True))
-        ]
-        for k in stale:
+        for k in stale_keys:
             del survivors[k]
-        survivors[items_tuple] = payload
+        survivors[items_tuple] = (tempo, summaries)
 
     ranked = sorted(
         survivors.keys(),
@@ -428,7 +425,12 @@ def optimize_pack_allocation(
 
     feasibility_heuristic = feasibility_heuristic_static or feasibility_heuristic_run[0]
     proven = not any_beam_truncation and not feasibility_heuristic
-    optimality = "optimal (proven)" if proven else f"best found (beam {beam})"
+    optimality = _format_optimality_label(
+        beam=beam,
+        proven=proven,
+        beam_truncated=any_beam_truncation,
+        feasibility_heuristic=feasibility_heuristic,
+    )
     marginal = _compute_marginal_upgrades(inp, best_summaries, max_yields_by_name)
     meta = OptimizationMeta(
         optimality_label=optimality,

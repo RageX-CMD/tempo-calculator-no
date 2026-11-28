@@ -4,30 +4,44 @@ import sqlite3
 from pathlib import Path
 
 from tempo_calc.data.csv_loader import _read_csv
-from tempo_calc.models import (
-    LevelRequirement,
-    PowerSystem,
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
-    TEAMARBEIT_LEVEL_NODES,
-    TEAMARBEIT_STEP_TEMPO,
-)
+from tempo_calc.models import EU_TEAMARBEIT_LEVEL_CONFIG, LevelRequirement, PowerSystem
 from tempo_calc.paths import _resource_dir
 from tempo_calc.settings import _parse_float, _parse_int
 
-def _load_teamarbeit_costs(path: Path) -> PowerSystem:
+_cached_teamarbeit_costs: dict[int, int] | None = None
+
+
+def _merge_teamarbeit_costs_cache(costs: dict[int, int]) -> None:
+    global _cached_teamarbeit_costs
+    if _cached_teamarbeit_costs is None:
+        _cached_teamarbeit_costs = dict(costs)
+    else:
+        _cached_teamarbeit_costs.update(costs)
+
+
+def load_teamarbeit_costs_from_bundled_csv() -> dict[int, int]:
+    global _cached_teamarbeit_costs
+    if _cached_teamarbeit_costs is not None:
+        return dict(_cached_teamarbeit_costs)
+    csv_path = _resource_dir() / "Tempo Systems" / "Teamwork" / "teamwork.csv"
+    _system, costs = _load_teamarbeit_costs(csv_path)
+    _cached_teamarbeit_costs = dict(costs)
+    return dict(costs)
+
+def _load_teamarbeit_costs(path: Path) -> tuple[PowerSystem, dict[int, int]]:
     """EN: Load the Teamarbeit cost per node and fill TEAMARBEIT_COST_PER_NODE.
 
     The tempo itself is not stored per level here: it is awarded on individual steps and
-    comes from TEAMARBEIT_LEVEL_CONFIG, so every level requirement carries a gain of 0.
+    comes from EU_TEAMARBEIT_LEVEL_CONFIG, so every level requirement carries a gain of 0.
 
     DE: Lädt die Teamarbeit-Kosten pro Knoten und füllt TEAMARBEIT_COST_PER_NODE.
 
     Das Tempo steckt hier nicht in den Leveln: Es wird auf einzelnen Steps vergeben und
-    stammt aus TEAMARBEIT_LEVEL_CONFIG, deshalb hat jede Levelstufe den Gewinn 0.
+    stammt aus EU_TEAMARBEIT_LEVEL_CONFIG, deshalb hat jede Levelstufe den Gewinn 0.
     """
     rows = _read_csv(path)
     levels = []
+    costs: dict[int, int] = {}
     for row in rows:
         level_field = str(row.get("Level", "")).strip()
         if not level_field.isdigit():
@@ -35,9 +49,9 @@ def _load_teamarbeit_costs(path: Path) -> PowerSystem:
         target_level = int(level_field)
         cost_per_node = _parse_int(row.get("Cost Per Node"))
         if cost_per_node > 0:
-            TEAMARBEIT_COST_PER_NODE[target_level] = cost_per_node
+            costs[target_level] = cost_per_node
         # Match dbtempo.sql: full potion cost for the level and the CSV tempo rise.
-        # The roster optimizer still uses TEAMARBEIT_COST_PER_NODE + TEAMARBEIT_LEVEL_CONFIG.
+        # The roster optimizer still uses TEAMARBEIT_COST_PER_NODE + EU_TEAMARBEIT_LEVEL_CONFIG.
         pots_req = _parse_float(row.get("Pots Req."))
         speed_gain = _parse_float(row.get("Tempo Anstieg"))
         if pots_req <= 0 or speed_gain <= 0:
@@ -49,7 +63,7 @@ def _load_teamarbeit_costs(path: Path) -> PowerSystem:
                 speed_gain=speed_gain,
             )
         )
-    return PowerSystem(name="teamarbeit", display_name="Teamwork", levels=levels)
+    return PowerSystem(name="teamarbeit", display_name="Teamwork", levels=levels), costs
 
 
 def _load_teamarbeit(path: Path) -> PowerSystem:
@@ -57,7 +71,9 @@ def _load_teamarbeit(path: Path) -> PowerSystem:
 
     DE: Lädt das Teamarbeit-System (schlanke Hülle um den Kosten-Loader).
     """
-    return _load_teamarbeit_costs(path)
+    system, costs = _load_teamarbeit_costs(path)
+    _merge_teamarbeit_costs_cache(costs)
+    return system
 
 
 def _teamarbeit_position_before(level: int, step: int, target_level: int, target_step: int) -> bool:
@@ -170,7 +186,11 @@ def _format_teamarbeit_roster(roster: dict[tuple[int, int], int]) -> str:
     )
 
 
-def _load_teamarbeit_roster_from_profile(profile_data: dict) -> dict[tuple[int, int], int]:
+def _load_teamarbeit_roster_from_profile(
+    profile_data: dict,
+    *,
+    level_config: dict[int, tuple[int, dict[int, float]]] | None = None,
+) -> dict[tuple[int, int], int]:
     """EN: Read the Teamarbeit roster from a saved profile, converting the legacy format.
 
     DE: Liest die Teamarbeit-Aufstellung aus einem gespeicherten Profil und wandelt dabei
@@ -183,7 +203,8 @@ def _load_teamarbeit_roster_from_profile(profile_data: dict) -> dict[tuple[int, 
             roster[(int(level_str), int(step_str))] = int(value)
         return roster
     if profile_data.get("teamarbeit_levels"):
-        nodes = _teamarbeit_level_nodes(TEAMARBEIT_LEVEL_CONFIG)
+        cfg = level_config if level_config is not None else EU_TEAMARBEIT_LEVEL_CONFIG
+        nodes = _teamarbeit_level_nodes(cfg)
         return _legacy_teamarbeit_levels_to_roster(
             {int(level): int(count) for level, count in profile_data["teamarbeit_levels"].items()},
             level_nodes=nodes,
@@ -220,23 +241,9 @@ def load_teamarbeit_step_config_from_rows(rows: list[dict[str, str]]) -> dict[in
     return config
 
 
-def apply_teamarbeit_level_config(config: dict[int, tuple[int, dict[int, float]]]) -> None:
-    """Replace in-memory Teamarbeit step config (EU defaults until data is loaded)."""
-    if not config:
-        return
-    TEAMARBEIT_LEVEL_CONFIG.clear()
-    TEAMARBEIT_LEVEL_CONFIG.update(config)
-    TEAMARBEIT_LEVEL_NODES.clear()
-    TEAMARBEIT_LEVEL_NODES.update({level: steps for level, (steps, _r) in config.items()})
-    TEAMARBEIT_STEP_TEMPO.clear()
-    TEAMARBEIT_STEP_TEMPO.update({level: rewards for level, (_steps, rewards) in config.items()})
-
-
 def load_teamarbeit_step_config_from_csv(path: Path | None = None) -> dict[int, tuple[int, dict[int, float]]]:
     path = path or (_resource_dir() / "Tempo Systems" / "Teamwork" / "teamwork_steps.csv")
-    config = load_teamarbeit_step_config_from_rows(_read_csv(path))
-    apply_teamarbeit_level_config(config)
-    return config
+    return load_teamarbeit_step_config_from_rows(_read_csv(path))
 
 
 def load_teamarbeit_step_config_from_sqlite(
@@ -249,7 +256,7 @@ def load_teamarbeit_step_config_from_sqlite(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='teamarbeit_step'"
         )
         if not cur.fetchone():
-            return dict(TEAMARBEIT_LEVEL_CONFIG)
+            return dict(EU_TEAMARBEIT_LEVEL_CONFIG)
         cur.execute(
             "SELECT level, total_steps, step, tempo_gain FROM teamarbeit_step ORDER BY level, step"
         )
@@ -263,31 +270,8 @@ def load_teamarbeit_step_config_from_sqlite(
             rewards = dict(rewards)
             rewards[step] = tempo
             config[level] = (max(steps, total_steps), rewards)
-        apply_teamarbeit_level_config(config)
         return config
     except sqlite3.Error:
-        return dict(TEAMARBEIT_LEVEL_CONFIG)
+        return dict(EU_TEAMARBEIT_LEVEL_CONFIG)
 
 
-def _ensure_teamarbeit_config() -> None:
-    """EN: Make sure the Teamarbeit cost table is loaded, even when data came from SQL.
-
-    The SQL dump stores the costs per level, but the step logic needs the "cost per node"
-    column that only exists in the CSV, so it is read from there on demand.
-
-    DE: Stellt sicher, dass die Teamarbeit-Kostentabelle geladen ist, auch wenn die Daten
-    aus SQL kommen.
-
-    Der SQL-Dump enthält die Kosten pro Level, die Step-Logik braucht aber die Spalte
-    "Kosten pro Knoten", die es nur in der CSV gibt - sie wird deshalb bei Bedarf von dort
-    nachgeladen.
-    """
-    if TEAMARBEIT_COST_PER_NODE:
-        return
-    csv_path = (
-        _resource_dir()
-        / "Tempo Systems"
-        / "Teamwork"
-        / "teamwork.csv"
-    )
-    _load_teamarbeit_costs(csv_path)

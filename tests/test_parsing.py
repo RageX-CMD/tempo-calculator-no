@@ -36,7 +36,7 @@ def test_parse_define_pack_spec():
 
 
 def test_parse_teamarbeit_roster_modern_and_legacy():
-    nodes = opt._teamarbeit_level_nodes(opt.TEAMARBEIT_LEVEL_CONFIG)
+    nodes = opt._teamarbeit_level_nodes(opt.EU_TEAMARBEIT_LEVEL_CONFIG)
     roster = opt._parse_teamarbeit_roster("1:0:2, 3:5:1", level_nodes=nodes)
     assert roster[(1, 0)] == 2
     assert roster[(3, 5)] == 1
@@ -48,7 +48,7 @@ def test_parse_teamarbeit_roster_modern_and_legacy():
 
 
 def test_parse_teamarbeit_roster_rejects_bad():
-    nodes = opt._teamarbeit_level_nodes(opt.TEAMARBEIT_LEVEL_CONFIG)
+    nodes = opt._teamarbeit_level_nodes(opt.EU_TEAMARBEIT_LEVEL_CONFIG)
     with pytest.raises(ValueError):
         opt._parse_teamarbeit_roster("not-a-roster", level_nodes=nodes)
     with pytest.raises(ValueError):

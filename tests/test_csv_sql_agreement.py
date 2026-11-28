@@ -20,7 +20,7 @@ def _normalize(systems):
 
 
 def test_csv_and_sql_systems_agree():
-    sql_systems, _packs = opt._load_from_sqlite(opt.DEFAULT_SQLITE_DUMP_PATH)
+    sql_systems, _packs, _ = opt._load_from_sqlite(opt.DEFAULT_SQLITE_DUMP_PATH)
     sql_systems = opt._expand_schriftstein_systems(sql_systems)
     csv_systems = opt._build_power_systems()
     assert _normalize(sql_systems) == _normalize(csv_systems)

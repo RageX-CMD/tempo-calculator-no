@@ -120,6 +120,30 @@ def test_three_pack_infeasible_rejected():
     assert ok is False
 
 
+def test_two_pack_large_budget_no_false_negative():
+    """Large 2-pool inventories must not reject a known-feasible integer cover (stage 1/3)."""
+    opts = _make_opts(
+        {
+            "A": [("X", 10), ("Y", 10)],
+            "B": [("X", 10), ("Y", 1)],
+        }
+    )
+    inv = {"A": 400, "B": 200}
+    for need in ({"Y": 5.0, "X": 10.0}, {"X": 10.0, "Y": 5.0}):
+        flag: list[bool] = [False]
+        assert _check_feasible_fast(need, inv, opts, heuristic_used=flag), f"fast failed need={need}"
+        assert flag[0] is False
+        ok, alloc = _greedy_pack_allocation(need, inv, opts)
+        assert ok, f"greedy failed need={need}"
+        got: dict[str, float] = {}
+        for (ptype, desc), count in alloc.items():
+            for opt in opts[ptype]:
+                if opt.description == desc:
+                    got[opt.item_type] = got.get(opt.item_type, 0.0) + count * opt.item_count
+        for item, amount in need.items():
+            assert got.get(item, 0.0) + 1e-9 >= amount, f"cover failed {need} alloc={alloc}"
+
+
 def test_two_pack_repair_dict_order_regression():
     """Regression: old water-fill+repair returned False when Y preceded X in dict order."""
     opts = _make_opts(

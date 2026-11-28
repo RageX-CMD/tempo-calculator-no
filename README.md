@@ -120,6 +120,8 @@ Tune depth with `--beam` (GUI: *Advanced → Beam width*).
 | `tempo_calc/` | Optimizer, GUI, CLI package (`__version__` = release version) |
 | `assets/icon.png` | App icon (optional `.ico` on Windows builds) |
 | `CHANGELOG.md` | Release history |
+| `docs/OPEN_ISSUES.md` | Known gaps / follow-ups for reviewers |
+| `docs/REVIEW_ROUND2.md` | Round-2 review work log |
 | `regions.json` | Region registry |
 | `dbtempo.sql` | Tempo and pack data (Europe) |
 | `Tempo Systems/` | CSV sources |

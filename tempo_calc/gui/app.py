@@ -65,8 +65,7 @@ from tempo_calc.regions import (
 from tempo_calc.settings import _load_user_settings, _save_user_settings, _show_error, _upsert_custom_pack
 from tempo_calc.targets import EXCLUDED_SYSTEMS
 from tempo_calc.teamarbeit import (
-    _ensure_teamarbeit_config,
-    _format_teamarbeit_roster,
+        _format_teamarbeit_roster,
     _load_teamarbeit_roster_from_profile,
     _parse_teamarbeit_roster,
     _serialize_teamarbeit_roster,
@@ -94,8 +93,10 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
         logger.error("Tkinter is not available. Please run the script with command-line arguments instead.")
         return "quit"
 
-    _ensure_teamarbeit_config()
     pack_type_options = session.pack_type_options
+    # Footer buttons are created after nested handlers; hold them in a box so mypy
+    # and closures share one mutable object.
+    button_box: dict[str, tk.Button] = {}
 
     root = tk.Tk()
     root.title("Naruto Online Tempo Optimizer")
@@ -279,7 +280,7 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
             pack_vars[ptype].set(str(p_data.get("pack_inventory", {}).get(ptype, 0)))
         for item_type in item_vars:
             item_vars[item_type].set(str(p_data.get("item_inventory", {}).get(item_type, 0)))
-        teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data)))
+        teamarbeit_var.set(_format_teamarbeit_roster(_load_teamarbeit_roster_from_profile(p_data, level_config=session.teamarbeit_level_config)))
         region_var.set(region_names.get(_profile_region_id(p_data), region_names.get(DEFAULT_REGION_ID, "Europe")))
 
     def _new_profile():
@@ -858,7 +859,7 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
         stat_packs_used.configure(text=str(sum(optimal_allocation.values())))
         stat_systems.configure(text=str(len(optimal_summaries)))
         _set_status("Done", "#4cc38a")
-        optimize_button.config(state=tk.NORMAL)
+        button_box["optimize"].config(state=tk.NORMAL)
         progress_bar.pack_forget()
         progress_bar.stop()
         btn_exp_md.config(state=tk.NORMAL)
@@ -871,8 +872,8 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
     cancel_event = Event()
 
     def _set_idle(*, restore_exports: bool = True) -> None:
-        optimize_button.config(state=tk.NORMAL)
-        cancel_button.config(state=tk.DISABLED)
+        button_box["optimize"].config(state=tk.NORMAL)
+        button_box["cancel"].config(state=tk.DISABLED)
         progress_bar.pack_forget()
         progress_bar.stop()
         if restore_exports and last_had_results["value"]:
@@ -893,14 +894,14 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
                     if messagebox is not None:
                         messagebox.showerror("Optimization error", msg["text"])
                     _set_status("Error", "#e05561")
-                    optimize_button.config(state=tk.NORMAL)
-                    cancel_button.config(state=tk.DISABLED)
+                    button_box["optimize"].config(state=tk.NORMAL)
+                    button_box["cancel"].config(state=tk.DISABLED)
                     progress_bar.pack_forget()
                     progress_bar.stop()
                 elif kind == "cancelled":
                     _set_status("Cancelled", UI_MUTED)
-                    optimize_button.config(state=tk.NORMAL)
-                    cancel_button.config(state=tk.DISABLED)
+                    button_box["optimize"].config(state=tk.NORMAL)
+                    button_box["cancel"].config(state=tk.DISABLED)
                     progress_bar.pack_forget()
                     progress_bar.stop()
                 elif kind == "done":
@@ -912,7 +913,7 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
                         msg["inventory_used"],
                         msg.get("optimization_meta"),
                     )
-                    cancel_button.config(state=tk.DISABLED)
+                    button_box["cancel"].config(state=tk.DISABLED)
         except queue.Empty:
             pass
         root.after(50, _poll_optimizer_queue)
@@ -922,8 +923,8 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
     def _run_optimization() -> None:
         """Validate the inputs, then start the optimization in a background thread."""
         _set_status("Optimizing…", UI_ACCENT)
-        optimize_button.config(state=tk.DISABLED)
-        cancel_button.config(state=tk.NORMAL)
+        button_box["optimize"].config(state=tk.DISABLED)
+        button_box["cancel"].config(state=tk.NORMAL)
         btn_exp_md.config(state=tk.DISABLED)
         btn_exp_txt.config(state=tk.DISABLED)
         btn_copy.config(state=tk.DISABLED)
@@ -1032,9 +1033,11 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
         _set_status("Cancelling…", UI_MUTED)
 
     optimize_button = _make_button(footer_inner, "Optimize", _run_optimization, primary=True)
+    button_box["optimize"] = optimize_button
     optimize_button.pack(side=tk.RIGHT, padx=(8, 0))
     cancel_button = _make_button(footer_inner, "Cancel", _cancel_optimization)
-    cancel_button.config(state=tk.DISABLED)
+    button_box["cancel"] = cancel_button
+    button_box["cancel"].config(state=tk.DISABLED)
     cancel_button.pack(side=tk.RIGHT)
 
     _select_page(visible_categories[0] if visible_categories else "Packs & Inventory")

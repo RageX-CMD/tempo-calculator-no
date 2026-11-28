@@ -44,6 +44,8 @@ from tempo_calc.items import (
     power_pack_type_options,
 )
 from tempo_calc.models import (
+    EU_TEAMARBEIT_LEVEL_CONFIG,
+    DEFAULT_CURRENT_LEVELS,
     ItemVector,
     JointAmuletteSchriftsteineStep,
     LevelRequirement,
@@ -56,17 +58,10 @@ from tempo_calc.models import (
     Target,
     TeamarbeitRosterStep,
     UpgradeSummary,
-    TEAMARBEIT_COST_PER_NODE,
-    TEAMARBEIT_LEVEL_CONFIG,
-    TEAMARBEIT_LEVEL_NODES,
-    TEAMARBEIT_STEP_TEMPO,
     build_processing_steps,
-    current_levels,
     power_pack_inventory,
-    power_systems,
-    raw_power_systems,
-    teamarbeit_roster,
 )
+from tempo_calc.session import Session
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
 from tempo_calc import paths
 from tempo_calc.paths import (
@@ -120,7 +115,6 @@ from tempo_calc.targets import (
     _pareto_prune,
 )
 from tempo_calc.teamarbeit import (
-    _ensure_teamarbeit_config,
     _format_teamarbeit_roster,
     _legacy_teamarbeit_levels_to_roster,
     _load_teamarbeit_roster_from_profile,
@@ -128,6 +122,8 @@ from tempo_calc.teamarbeit import (
     _serialize_teamarbeit_roster,
     _teamarbeit_level_nodes,
     _teamarbeit_position_before,
+    load_teamarbeit_costs_from_bundled_csv,
+    load_teamarbeit_step_config_from_csv,
 )
 
 # GUI helpers tests may import
