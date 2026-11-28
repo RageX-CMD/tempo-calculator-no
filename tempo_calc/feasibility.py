@@ -1,9 +1,45 @@
 from __future__ import annotations
 
+import itertools
 import math
+from typing import Dict, List, Tuple
 
 from tempo_calc.models import PackOption
 from tempo_calc.settings import _pack_relevant_items_needed
+
+_FEASIBILITY_HEURISTIC_PACK_LIMIT = 14
+
+
+def _feasibility_uses_heuristic(
+    pack_inventory: Dict[str, int],
+    pack_type_options: Dict[str, List[PackOption]],
+) -> bool:
+    """True when 3+ pack types use the greedy coverer instead of brute force."""
+    usable = _usable_pack_inventory(pack_inventory, pack_type_options)
+    if len(usable) <= 2:
+        return False
+    return sum(usable.values()) > _FEASIBILITY_HEURISTIC_PACK_LIMIT
+
+
+def _build_yield_cache(
+    pack_type_options: Dict[str, List[PackOption]],
+) -> Dict[Tuple[str, str], Tuple[float, str]]:
+    cache: Dict[Tuple[str, str], Tuple[float, str]] = {}
+    for ptype, opts in pack_type_options.items():
+        for opt in opts:
+            cache[(ptype, opt.item_type)] = (float(opt.item_count), opt.description)
+    return cache
+
+
+def _cached_item_yield(
+    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None,
+    pack_type_options: Dict[str, List[PackOption]],
+    ptype: str,
+    item: str,
+) -> Tuple[float, str]:
+    if yield_cache is not None:
+        return yield_cache.get((ptype, item), (0.0, ""))
+    return _item_yield(pack_type_options, ptype, item)
 
 def _usable_pack_inventory(
     pack_inventory: Dict[str, int],
@@ -111,14 +147,173 @@ def _cover_many_pack_types(
 
 
 def _item_yield(pack_type_options: Dict[str, List[PackOption]], ptype: str, item: str) -> Tuple[float, str]:
-    """EN: Return (yield_count, description) for a given pack type + item, or (0, '') if none.
+    """EN: Return best (yield_count, description) for pack type + item, or (0, '') if none.
 
-    DE: Gibt (Menge, Beschreibung) für eine Paketart und ein Item zurück, sonst (0, '').
+    DE: Gibt die beste (Menge, Beschreibung) für Paketart und Item zurück, sonst (0, '').
     """
+    best_y = 0.0
+    best_desc = ""
     for opt in pack_type_options.get(ptype, []):
-        if opt.item_type == item:
-            return opt.item_count, opt.description
-    return 0.0, ""
+        if opt.item_type == item and opt.item_count > best_y:
+            best_y = float(opt.item_count)
+            best_desc = opt.description
+    return best_y, best_desc
+
+
+def _brute_pack_assignment_feasible(
+    items_needed: Dict[str, float],
+    pack_inventory: Dict[str, int],
+    pack_type_options: Dict[str, List[PackOption]],
+) -> bool:
+    """Exact feasibility by enumerating each physical pack's reward choice (tiny instances only)."""
+    needed = {k: float(v) for k, v in _pack_relevant_items_needed(items_needed).items()}
+    if not needed:
+        return True
+
+    units: List[List[PackOption]] = []
+    for ptype, count in pack_inventory.items():
+        if count <= 0:
+            continue
+        opts = pack_type_options.get(ptype) or []
+        if not opts:
+            continue
+        for _ in range(int(count)):
+            units.append(opts)
+
+    if not units:
+        return False
+    if len(units) > _FEASIBILITY_HEURISTIC_PACK_LIMIT:
+        return False
+
+    for choices in itertools.product(*[range(len(opts)) for opts in units]):
+        got: Dict[str, float] = {}
+        for unit_opts, idx in zip(units, choices, strict=True):
+            option = unit_opts[idx]
+            got[option.item_type] = got.get(option.item_type, 0.0) + option.item_count
+        if all(got.get(item, 0.0) + 1e-9 >= need for item, need in needed.items()):
+            return True
+    return False
+
+
+def _check_feasible_one_pack(
+    needed_items: Dict[str, float],
+    ptype: str,
+    avail: int,
+    pack_type_options: Dict[str, List[PackOption]],
+    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None = None,
+) -> bool:
+    used = 0
+    for item, need in needed_items.items():
+        y, _ = _cached_item_yield(yield_cache, pack_type_options, ptype, item)
+        if y <= 0:
+            return False
+        used += math.ceil(need / y - 1e-12)
+    return used <= avail
+
+
+def _allocate_two_pack_types(
+    needed_items: Dict[str, float],
+    pack_inventory: Dict[str, int],
+    pack_type_options: Dict[str, List[PackOption]],
+    pA: str,
+    pB: str,
+    *,
+    yield_cache: Dict[Tuple[str, str], Tuple[float, str]] | None = None,
+    build_allocation: bool,
+) -> Tuple[bool, Dict[Tuple[str, str], int]]:
+    """Integer two-pool cover; greedy water-fill + ceil + repair (shared by fast check and allocator)."""
+    availA = float(pack_inventory[pA])
+    allocation: Dict[Tuple[str, str], int] = {}
+
+    used_a: Dict[str, float] = {}
+    dual_items: List[Tuple[float, float, str]] = []
+
+    for item, need in needed_items.items():
+        yA, _ = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+        yB, _ = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+        if yA <= 0 and yB <= 0:
+            return False, {}
+        if yB <= 0:
+            used_a[item] = need / yA
+        elif yA <= 0:
+            continue
+        else:
+            dual_items.append((yA / yB, need / yA, item))
+
+    if sum(used_a.values()) > availA:
+        return False, {}
+
+    remaining_a = availA - sum(used_a.values())
+    dual_items.sort(key=lambda entry: entry[0], reverse=True)
+    dual_a_used: Dict[str, float] = {}
+    for _rate, max_useful_a, item in dual_items:
+        use_a = min(remaining_a, max_useful_a) if remaining_a > 0 else 0.0
+        dual_a_used[item] = use_a
+        remaining_a -= use_a
+
+    total_a = 0
+    total_b = 0
+    pending_b: Dict[Tuple[str, str], int] = {}
+    item_a_packs: Dict[str, int] = {}
+
+    for item, need in needed_items.items():
+        yA, descA = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+        yB, descB = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+        a_amount = used_a.get(item, dual_a_used.get(item, 0.0))
+        xa = math.ceil(a_amount - 1e-12) if a_amount > 0 else 0
+        if yA > 0 and xa > 0:
+            item_a_packs[item] = xa
+            if build_allocation:
+                allocation[(pA, descA)] = allocation.get((pA, descA), 0) + xa
+            total_a += xa
+        covered = xa * yA if yA > 0 else 0.0
+        remaining_need = max(0.0, need - covered)
+        if remaining_need > 0:
+            if yB <= 0:
+                return False, {}
+            xb = math.ceil(remaining_need / yB - 1e-12)
+            if build_allocation:
+                pending_b[(pB, descB)] = pending_b.get((pB, descB), 0) + xb
+            total_b += xb
+
+    if build_allocation:
+        for key, count in pending_b.items():
+            allocation[key] = allocation.get(key, 0) + count
+
+    if total_a > pack_inventory[pA] or total_b > pack_inventory[pB]:
+        for _ in range(len(needed_items) + 2):
+            over_a = total_a - pack_inventory[pA]
+            over_b = total_b - pack_inventory[pB]
+            if over_a <= 0 and over_b <= 0:
+                break
+            if over_a > 0:
+                shifted = False
+                for item in list(needed_items.keys()):
+                    yA, descA = _cached_item_yield(yield_cache, pack_type_options, pA, item)
+                    yB, descB = _cached_item_yield(yield_cache, pack_type_options, pB, item)
+                    if yA > 0 and yB > 0 and item_a_packs.get(item, 0) > 0:
+                        item_a_packs[item] -= 1
+                        if build_allocation:
+                            key_a = (pA, descA)
+                            allocation[key_a] = allocation.get(key_a, 0) - 1
+                        total_a -= 1
+                        extra_b = math.ceil(yA / yB - 1e-12)
+                        if build_allocation:
+                            key_b = (pB, descB)
+                            allocation[key_b] = allocation.get(key_b, 0) + extra_b
+                        total_b += extra_b
+                        shifted = True
+                        break
+                if not shifted:
+                    return False, {}
+            elif over_b > 0:
+                return False, {}
+        if total_a > pack_inventory[pA] or total_b > pack_inventory[pB]:
+            return False, {}
+
+    if build_allocation:
+        allocation = {k: v for k, v in allocation.items() if v > 0}
+    return True, allocation
 
 
 def _check_feasible_fast(
@@ -171,68 +366,17 @@ def _check_feasible_fast(
         ptype = pack_types[0] if pack_types else None
         if ptype is None:
             return False
-        avail = pack_inventory[ptype]
-        total_packs_needed = 0.0
-        for item, need in needed_items.items():
-            y, _ = _item_yield(pack_type_options, ptype, item)
-            if y <= 0:
-                return False
-            total_packs_needed += need / y
-        return total_packs_needed <= avail - len(needed_items)
+        return _check_feasible_one_pack(needed_items, ptype, int(pack_inventory[ptype]), pack_type_options)
 
-    if len(pack_types) != 2:
-        relaxed = {ptype: (count if count <= 1 else count - 1) for ptype, count in pack_inventory.items()}
-        ok, _ = _cover_many_pack_types(needed_items, relaxed, pack_type_options, integer=False)
+    if len(pack_types) == 2:
+        pA, pB = pack_types
+        ok, _ = _allocate_two_pack_types(
+            needed_items, pack_inventory, pack_type_options, pA, pB, build_allocation=False
+        )
         return ok
 
-    pA, pB = pack_types
-    availA, availB = float(pack_inventory[pA]), float(pack_inventory[pB])
-
-    forced_a = 0.0  # pool-A packs required by items only obtainable from pool A
-    baseline_b = 0.0  # pool-B packs required if every dual-source item used only pool B
-    dual_items = []  # (rate = B saved per A unit, max_useful_a, yA, yB)
-
-    for item, need in needed_items.items():
-        yA, _ = _item_yield(pack_type_options, pA, item)
-        yB, _ = _item_yield(pack_type_options, pB, item)
-        if yA <= 0 and yB <= 0:
-            return False
-        if yB <= 0:
-            forced_a += need / yA
-        elif yA <= 0:
-            baseline_b += need / yB
-        else:
-            baseline_b += need / yB
-            max_useful_a = need / yA
-            rate = yA / yB  # B-packs saved per A-pack spent on this item
-            dual_items.append((rate, max_useful_a))
-
-    # Integer-rounding safety margin: since the real allocation must round every
-    # item's pack usage up to a whole pack, the continuous relaxation below can
-    # be off by roughly one pack per distinct item. Reserve that headroom so this
-    # check never reports "feasible" for something the exact integer allocator
-    # would actually reject (a false positive would surface later as an
-    # inconsistent "optimal" result with no real allocation behind it).
-    margin = float(len(needed_items) + 1)
-    availA = max(0.0, availA - margin)
-    availB = max(0.0, availB - margin)
-
-    if forced_a > availA:
-        return False
-    remaining_a = availA - forced_a
-
-    # Greedily spend remaining pool-A budget on whichever dual item saves the most
-    # pool-B packs per pool-A pack spent (classic fractional-knapsack / water-filling).
-    dual_items.sort(key=lambda entry: entry[0], reverse=True)
-    total_b_needed = baseline_b
-    for rate, max_useful_a in dual_items:
-        if remaining_a <= 0:
-            break
-        use_a = min(remaining_a, max_useful_a)
-        total_b_needed -= use_a * rate
-        remaining_a -= use_a
-
-    return total_b_needed <= availB
+    ok, _ = _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
+    return ok
 
 
 def _greedy_pack_allocation(
@@ -281,86 +425,7 @@ def _greedy_pack_allocation(
         return _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
 
     pA, pB = pack_types
-    availA = float(pack_inventory[pA])
-
-    used_a: Dict[str, float] = {}
-    dual_items = []  # (rate, max_useful_a, item)
-
-    for item, need in needed_items.items():
-        yA, _ = _item_yield(pack_type_options, pA, item)
-        yB, _ = _item_yield(pack_type_options, pB, item)
-        if yA <= 0 and yB <= 0:
-            return False, {}
-        if yB <= 0:
-            used_a[item] = need / yA
-        elif yA <= 0:
-            continue
-        else:
-            dual_items.append((yA / yB, need / yA, item))
-
-    if sum(used_a.values()) > availA:
-        return False, {}
-    remaining_a = availA - sum(used_a.values())
-
-    dual_items.sort(key=lambda entry: entry[0], reverse=True)
-    dual_a_used: Dict[str, float] = {}
-    for _rate, max_useful_a, item in dual_items:
-        use_a = min(remaining_a, max_useful_a) if remaining_a > 0 else 0.0
-        dual_a_used[item] = use_a
-        remaining_a -= use_a
-
-    # Now round every pool-A usage up to an integer pack count, then compute the
-    # remaining pool-B need per item from what pool A didn't cover, rounded up too.
-    total_a = 0
-    for item, need in needed_items.items():
-        yA, descA = _item_yield(pack_type_options, pA, item)
-        yB, descB = _item_yield(pack_type_options, pB, item)
-        a_amount = used_a.get(item, dual_a_used.get(item, 0.0))
-        xa = math.ceil(a_amount) if a_amount > 0 else 0
-        if yA > 0 and xa > 0:
-            allocation[(pA, descA)] = allocation.get((pA, descA), 0) + xa
-            total_a += xa
-        covered = xa * yA if yA > 0 else 0.0
-        remaining_need = max(0.0, need - covered)
-        if remaining_need > 0:
-            if yB <= 0:
-                return False, {}
-            xb = math.ceil(remaining_need / yB)
-            allocation[(pB, descB)] = allocation.get((pB, descB), 0) + xb
-
-    total_b = sum(count for (ptype, _), count in allocation.items() if ptype == pB)
-
-    if total_a > pack_inventory[pA] or total_b > pack_inventory[pB]:
-        # Rare integer-rounding overshoot right at the capacity boundary: shift a
-        # unit of usage from the over-budget pool to the other pool item by item
-        # until both pools fit, or give up if that's not possible.
-        for _ in range(len(needed_items) + 2):
-            over_a = total_a - pack_inventory[pA]
-            over_b = total_b - pack_inventory[pB]
-            if over_a <= 0 and over_b <= 0:
-                break
-            if over_a > 0:
-                shifted = False
-                for item in list(needed_items.keys()):
-                    yA, descA = _item_yield(pack_type_options, pA, item)
-                    yB, descB = _item_yield(pack_type_options, pB, item)
-                    key_a = (pA, descA)
-                    if yA > 0 and yB > 0 and allocation.get(key_a, 0) > 0:
-                        allocation[key_a] -= 1
-                        total_a -= 1
-                        extra_b = math.ceil(yA / yB)
-                        key_b = (pB, descB)
-                        allocation[key_b] = allocation.get(key_b, 0) + extra_b
-                        total_b += extra_b
-                        shifted = True
-                        break
-                if not shifted:
-                    return False, {}
-            elif over_b > 0:
-                return False, {}
-        if total_a > pack_inventory[pA] or total_b > pack_inventory[pB]:
-            return False, {}
-
-    allocation = {k: v for k, v in allocation.items() if v > 0}
-    return True, allocation
+    return _allocate_two_pack_types(
+        needed_items, pack_inventory, pack_type_options, pA, pB, build_allocation=True
+    )
 

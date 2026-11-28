@@ -44,6 +44,26 @@ Target = tuple[float, dict[str, float], UpgradeSummary | dict[str, UpgradeSummar
 
 
 @dataclass(frozen=True, slots=True)
+class MarginalUpgrade:
+    """Approximate next-step value for one system (tempo gain vs packs needed)."""
+
+    system_key: str
+    display_name: str
+    next_gain: float
+    approx_packs: float
+
+
+@dataclass(frozen=True, slots=True)
+class OptimizationMeta:
+    optimality_label: str
+    beam_width: int
+    beam_truncated: bool
+    feasibility_heuristic: bool
+    elapsed_seconds: float
+    marginal_upgrades: tuple[MarginalUpgrade, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class OptimizerInput:
     """Immutable snapshot passed into the pack optimizer (no module globals)."""
 
@@ -55,6 +75,7 @@ class OptimizerInput:
     item_inventory: dict[str, int] = field(default_factory=dict)
     teamarbeit_costs: dict[int, int] = field(default_factory=dict)
     teamarbeit_level_config: dict[int, tuple[int, dict[int, float]]] | None = None
+    beam_width: int = 500
 
 
 @dataclass(frozen=True, slots=True)

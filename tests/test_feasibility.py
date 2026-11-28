@@ -97,8 +97,8 @@ def test_fast_true_implies_brute_for_one_and_two_pack_types(n_types: int):
         assert _brute_feasible(need, inv, opts), f"false positive: need={need} inv={inv}"
 
 
-def test_three_pack_heuristic_documents_false_positives():
-    """Current >2-pack coverer can accept infeasible demand (Phase 3 will replace it)."""
+def test_three_pack_infeasible_rejected():
+    """3-pack demand that needs more packs than available must be infeasible."""
     opts = _make_opts(
         {
             "A": [("potion", 25), ("key", 20)],
@@ -115,14 +115,68 @@ def test_three_pack_heuristic_documents_false_positives():
     assert ok is False
 
 
-def test_single_pack_type_current_conservative_margin():
-    """1-pack fast check currently subtracts len(items) headroom (Phase 3 makes this exact)."""
+def test_single_pack_type_exact_integer():
+    """1-pack fast check uses sum(ceil(need/y)) <= avail (exact for integer packs)."""
     opts = _make_opts({"P0": [("a", 10)]})
-    # Exact need is 3 packs; conservative margin with 1 item requires more headroom.
-    # Implementation: total_packs_needed <= avail - len(needed_items) => 2.1 <= avail - 1 => avail >= 3.1
-    # so avail=4 is needed for fast to say True for need=21.
-    assert _check_feasible_fast({"a": 21}, {"P0": 3}, opts) is False
-    assert _check_feasible_fast({"a": 21}, {"P0": 4}, opts) is True
+    assert _check_feasible_fast({"a": 21}, {"P0": 3}, opts) is True
+    assert _check_feasible_fast({"a": 21}, {"P0": 2}, opts) is False
     ok, alloc = _greedy_pack_allocation({"a": 21}, {"P0": 3}, opts)
     assert ok
     assert sum(alloc.values()) == 3
+
+
+@pytest.mark.parametrize("n_types", [1, 2, 3])
+def test_fast_feasible_iff_greedy_succeeds(n_types: int):
+    """Invariant: _check_feasible_fast matches _greedy_pack_allocation on random small cases."""
+    rng = random.Random(7 + n_types)
+    items = ["training_potion", "cave_key", "secret_scroll_fragment"][: max(1, n_types)]
+    for _ in range(40):
+        pack_spec = {
+            f"P{i}": [(item, rng.choice([5, 10, 15, 20, 25])) for item in items] for i in range(n_types)
+        }
+        opts = _make_opts(pack_spec)
+        inv = {f"P{i}": rng.randint(0, 4) for i in range(n_types)}
+        if sum(inv.values()) == 0:
+            continue
+        need = {item: float(rng.randint(0, 40)) for item in items}
+        need = {k: v for k, v in need.items() if v > 0}
+        if not need:
+            continue
+        fast = _check_feasible_fast(need, inv, opts)
+        ok, _alloc = _greedy_pack_allocation(need, inv, opts)
+        assert fast == ok, f"mismatch need={need} inv={inv} fast={fast} greedy={ok}"
+
+
+def test_two_pack_fast_matches_greedy_on_small_instances():
+    """Fast check and greedy share the same 2-pool integer allocator (must agree)."""
+    rng = random.Random(123)
+    items = ["a", "b", "c"]
+    for _ in range(30):
+        pack_spec = {f"P{i}": [(item, rng.choice([5, 10, 20])) for item in items] for i in range(2)}
+        opts = _make_opts(pack_spec)
+        inv = {f"P{i}": rng.randint(0, 3) for i in range(2)}
+        if sum(inv.values()) == 0 or sum(inv.values()) > 8:
+            continue
+        need = {item: float(rng.randint(1, 30)) for item in items}
+        fast = _check_feasible_fast(need, inv, opts)
+        ok, _alloc = _greedy_pack_allocation(need, inv, opts)
+        assert fast == ok, f"2-pack fast vs greedy need={need} inv={inv}"
+
+
+@pytest.mark.parametrize("n_types", [2])
+def test_two_pack_fast_implies_brute_when_one_reward_per_item(n_types: int):
+    """When each pack type offers one option per item, fast must not beat brute (no false positives)."""
+    rng = random.Random(88)
+    items = ["a", "b"][:n_types]
+    for _ in range(25):
+        pack_spec = {
+            f"P{i}": [(item, rng.choice([5, 10, 20])) for item in items] for i in range(n_types)
+        }
+        opts = _make_opts(pack_spec)
+        inv = {f"P{i}": rng.randint(0, 3) for i in range(n_types)}
+        if sum(inv.values()) == 0 or sum(inv.values()) > 8:
+            continue
+        need = {item: float(rng.randint(1, 25)) for item in items}
+        if not _check_feasible_fast(need, inv, opts):
+            continue
+        assert _brute_feasible(need, inv, opts), f"false positive need={need} inv={inv}"
