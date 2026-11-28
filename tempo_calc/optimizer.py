@@ -528,8 +528,8 @@ def format_allocation_summary(
         lines.append(f"Optimizer: {optimization_meta.optimality_label}")
         if optimization_meta.feasibility_heuristic:
             lines.append(
-                "Warning: feasibility for 3+ pack types used a fast heuristic "
-                "(tiny instances are still checked exactly)."
+                "Warning: the exact 3+ pack-type search hit its node limit for some states; "
+                "a fast heuristic was used there."
             )
     lines.append("")
     used_inv = {k: v for k, v in (inventory_used or {}).items() if v > 0}

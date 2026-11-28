@@ -83,7 +83,15 @@ Large budgets use a three-stage check in `_allocate_two_pack_types`:
 | `feasibility_heuristic` | False |
 | Wall time | ~189 s |
 
+## Branch `claude/open-issues` (O1–O8)
+
+The three-stage path below was replaced by the pooled exact solver; stage-3 DP hits dropped from
+5 612–5 929 to 1 558 memoized profiles of only the heterogeneous items. `kraft_3000_1500`:
+**365.5 s → 2.66 s** (same machine, beam 500, tempo 16591 unchanged). Goldens regenerated:
+tempos unchanged except `custom_third_pack` 3023 → 3027 (exact 3-pack solver). Details:
+[`REVIEW_CLAUDE.md`](REVIEW_CLAUDE.md).
+
 ## Gaps
 
-- 3+ pack types with large inventories still use the greedy `_cover_many_pack_types` coverer for feasibility (brute force up to 14 total packs). GUI warns when that heuristic path applies.
+- ~~3+ pack types with large inventories still use the greedy coverer~~ — exact since `claude/open-issues` (greedy only past the node limit, flagged).
 - Beam width above ~5000 on large EU cases is very slow (prefilter cap `beam_width * 25` on pareto candidates).

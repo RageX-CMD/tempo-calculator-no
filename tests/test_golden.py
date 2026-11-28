@@ -86,6 +86,11 @@ CASE_INPUTS = {
         "packs": {"Kampfkraft Paket": 400, "Kampfkraft Paket 2": 100},
         "levels": "mid",
     },
+    "mid_scarce_pack1_5_400": {
+        # O4: legacy-only 2-pack feasibility loses 5 tempo here (3332 vs 3337).
+        "packs": {"Kampfkraft Paket": 5, "Kampfkraft Paket 2": 400},
+        "levels": "mid",
+    },
     "teamarbeit_roster": {
         "packs": {"Kampfkraft Paket": 200, "Kampfkraft Paket 2": 0},
         "levels": "zero",

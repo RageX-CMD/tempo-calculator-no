@@ -20,60 +20,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-import power_pack_optimizer as opt  # noqa: E402
 from scripts.regenerate_golden_scenarios import _build_eu  # noqa: E402
-from tempo_calc import feasibility  # noqa: E402
-from tests.test_golden import _levels_for  # noqa: E402
-
-PACK_A = "Kampfkraft Paket"
-PACK_B = "Kampfkraft Paket 2"
-
-
-class _Counter:
-    def __init__(self) -> None:
-        self.queries = 0
-        self.false_negatives = 0
-
-
-def _run(env, levels_kind: str, a: int, b: int, beam: int, mode: str, counter: _Counter) -> float:
-    systems, packs, level_config, ta_costs = env
-    inv = {ptype: 0 for ptype in packs}
-    inv[PACK_A] = a
-    inv[PACK_B] = b
-    inp = opt.OptimizerInput(
-        systems=tuple(systems),
-        current_levels=_levels_for(levels_kind, systems),
-        roster={},
-        pack_inventory=inv,
-        pack_options=packs,
-        item_inventory={},
-        teamarbeit_costs=dict(ta_costs),
-        teamarbeit_level_config=dict(level_config),
-        beam_width=beam,
-    )
-    exact = feasibility._allocate_two_pack_types
-
-    def legacy_only(needed, inventory, options, p_a, p_b, *, yield_cache=None, build_allocation, heuristic_used=None):
-        del heuristic_used
-        ok, alloc = feasibility._allocate_two_pack_waterfill_legacy(
-            needed, inventory, options, p_a, p_b, yield_cache=yield_cache, build_allocation=build_allocation
-        )
-        if not build_allocation:
-            counter.queries += 1
-            if not ok and exact(
-                needed, inventory, options, p_a, p_b, yield_cache=yield_cache, build_allocation=False
-            )[0]:
-                counter.false_negatives += 1
-        return ok, alloc
-
-    if mode == "legacy":
-        feasibility._allocate_two_pack_types = legacy_only  # type: ignore[assignment]
-    try:
-        _alloc, tempo, _s, _inv, _meta = opt.optimize_pack_allocation(optimizer_input=inp)
-    finally:
-        feasibility._allocate_two_pack_types = exact  # type: ignore[assignment]
-    return tempo
-
+from tests.legacy_feasibility import FeasibilityCounter, run_optimizer  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -85,8 +33,8 @@ def main() -> None:
 
     logging.disable(logging.INFO)
     env = _build_eu()
-    grid_a = [60, 150, 400, 1000, 3000] if not args.quick else [60, 400]
-    grid_b = [30, 100, 300, 1500] if not args.quick else [40, 200]
+    grid_a = [5, 40, 60, 150, 400, 1000, 3000] if not args.quick else [5, 400]
+    grid_b = [30, 100, 300, 400, 1500, 3000] if not args.quick else [40, 400]
     print(f"{'levels':6s} {'A':>5s} {'B':>5s} {'legacy':>10s} {'exact':>10s} {'delta':>8s} {'FN/queries':>14s}")
     total_fn = 0
     total_q = 0
@@ -95,9 +43,9 @@ def main() -> None:
     for kind in ("zero", "mid"):
         for a in grid_a:
             for b in grid_b:
-                counter = _Counter()
-                t_legacy = _run(env, kind, a, b, args.beam, "legacy", counter)
-                t_exact = _run(env, kind, a, b, args.beam, "exact", counter)
+                counter = FeasibilityCounter()
+                t_legacy = run_optimizer(env, kind, a, b, args.beam, "legacy", counter)
+                t_exact = run_optimizer(env, kind, a, b, args.beam, "exact", counter)
                 total_fn += counter.false_negatives
                 total_q += counter.queries
                 gains += t_exact > t_legacy + 1e-9

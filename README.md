@@ -97,7 +97,7 @@ Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and
 2. **Targets** — For each system, the engine builds upgrade targets from your current levels up to max level (tempo gain and item costs per step).
 3. **Joint Amulets + Script Stones** — Amulet percentage and the five script stones are optimized **together** in one step so stone/amulet trade-offs are not missed.
 4. **Teamarbeit roster** — Teamwork tempo is evaluated from your roster (`level:step:count` units), using the step rewards in `teamwork_steps.csv`.
-5. **Feasibility** — Before beam search, pack allocations must cover item costs. Small inventories use exact integer cover for 1–2 pack types; larger mixes use a greedy cover (logged when the heuristic applies).
+5. **Feasibility** — Every beam state must be coverable by the packs. This is exact for any inventory size: 1 pack type is a ceil sum; 2 pack types pool items with equal yield in both packs and run a small memoized DP only over items whose yields differ; 3+ pack types use Hall's condition (bipartite b-matching) plus branch-and-bound. A greedy cover is only a flagged fallback if that search exceeds its node limit.
 6. **Beam search + Pareto pruning** — Intermediate states keep the best `beam` partial plans ordered by tempo gained vs packs spent; dominated item-cost vectors are dropped. Result text shows **optimal (proven)** when no beam truncation occurred, otherwise **best found (beam N)**.
 7. **Inventory** — Loose items are spent first; regional packs fill the remainder. The summary lists pack and item usage separately plus a marginal “tempo per pack” hint for each system’s next step.
 

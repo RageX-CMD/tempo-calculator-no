@@ -2,6 +2,27 @@
 
 All notable changes to the Naruto Online tempo optimizer. Version is defined in `tempo_calc/__init__.py` (`__version__`).
 
+## Unreleased — open issues O1–O8 (branch `claude/open-issues`)
+
+### Optimizer / feasibility
+- Exact 2-pack feasibility independent of pack counts: equal-yield items are pooled, the min-plus DP runs only over items whose yields differ (memoized, budget independent). `kraft_3000_1500` 365 s → 2.7 s, same tempo.
+- Exact feasibility for 3+ pack types (Hall's condition + branch-and-bound, max-flow allocation); greedy coverer only as a flagged fallback past a node limit. `custom_third_pack` +4 tempo.
+- `_beam_prune` returns the exact Pareto set (fixes dominated states kept by an `if/elif` short-circuit) and uses a bitset pre-filter.
+
+### Data
+- `tempo_calc.data` split into `catalog`, `csv_loader`, `sqlite_loader`, `mysql_loader` (imports unchanged).
+- `--use-mysql` fixed: no longer reads a non-existent `level_id` column; combined Geister/Geheimrollen costs now applied.
+
+### GUI
+- `build_gui` → `TempoOptimizerApp` class; headless tests via `tests/fake_tk.py`.
+- Fixed: switching profiles overwrote the newly selected profile with the previous profile's fields.
+- Fixed: Teamwork page now uses the region's Teamarbeit level config for legacy rosters.
+
+### Tests / tooling
+- `tests/verify_against_sql.py`: loader-independent verification against raw `dbtempo.sql` on every golden.
+- `scripts/profile_golden.py`, `scripts/compare_legacy_feasibility.py`.
+- CI: `workflow_dispatch` runs `build-exe` + frozen smoke on any branch.
+
 ## Unreleased — review round 2
 
 Session cleanup: removed module-level runtime mirrors (`models.current_levels`, `teamarbeit_roster`, `power_systems`, `raw_power_systems`, `TEAMARBEIT_*` mutable dicts). CLI/GUI use `Session`; optimizer uses `OptimizerInput` only. Still module-level: `DEFAULT_CURRENT_LEVELS`, `EU_TEAMARBEIT_LEVEL_CONFIG`, `power_pack_inventory`.
