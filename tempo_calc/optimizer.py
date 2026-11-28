@@ -6,6 +6,7 @@ from threading import Event
 
 from tempo_calc.data import _get_relevant_item_types
 from tempo_calc.feasibility import (
+    _build_yield_cache,
     _check_feasible_fast,
     _feasibility_uses_heuristic,
     _greedy_pack_allocation,
@@ -226,6 +227,7 @@ def optimize_pack_allocation(
     )
     beam = max(1, int(inp.beam_width))
     run_started = time.perf_counter()
+    yield_cache = _build_yield_cache(inp.pack_options)
     pack_inventory_eff = _usable_pack_inventory(inp.pack_inventory, inp.pack_options)
     stock = {k: int(v) for k, v in inp.item_inventory.items() if int(v) > 0}
     systems = list(inp.systems)
@@ -327,9 +329,27 @@ def optimize_pack_allocation(
 
         new_states: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
         is_teamarbeit = isinstance(proc_step, TeamarbeitRosterStep)
+        combo_index = 0
 
         for items_tuple, (tempo, summaries) in states.items():
             for target_gain, sparse_cost, target_summary in sparse_targets:
+                combo_index += 1
+                if combo_index % 10_000 == 0 and cancel_event is not None and cancel_event.is_set():
+                    logger.info("Optimization cancelled by user")
+                    return (
+                        {},
+                        0.0,
+                        {},
+                        {},
+                        OptimizationMeta(
+                            optimality_label="cancelled",
+                            beam_width=beam,
+                            beam_truncated=any_beam_truncation,
+                            feasibility_heuristic=feasibility_heuristic_static
+                            or feasibility_heuristic_run[0],
+                            elapsed_seconds=time.perf_counter() - run_started,
+                        ),
+                    )
                 new_items = list(items_tuple)
                 for idx, v in sparse_cost:
                     new_items[idx] += v
@@ -357,6 +377,7 @@ def optimize_pack_allocation(
                         pack_inventory_eff,
                         inp.pack_options,
                         heuristic_used=feasibility_heuristic_run,
+                        yield_cache=yield_cache,
                     )
 
                 if memo_satisfiable[new_items_tuple]:
