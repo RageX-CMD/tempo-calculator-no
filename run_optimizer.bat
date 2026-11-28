@@ -29,7 +29,6 @@ if "%1"=="" (
     echo Opening GUI for pack optimization...
     %PY% power_pack_optimizer.py --gui
 ) else if /I "%1"=="--no-gui" (
-    shift
     %PY% power_pack_optimizer.py --no-gui %*
 ) else (
     if "%2"=="" (
