@@ -149,7 +149,7 @@ def test_golden_scenario(case, eu_optimizer, monkeypatch):
         roster=dict(spec.get("roster") or {}),
         item_inventory=spec.get("items") or {},
     )
-    alloc, tempo, summaries, inv_used = opt.optimize_pack_allocation(optimizer_input=opt_in)
+    alloc, tempo, summaries, inv_used, _meta = opt.optimize_pack_allocation(optimizer_input=opt_in)
     got = _serialize(alloc, tempo, summaries, inv_used)
 
     assert got["total_tempo"] == pytest.approx(case["total_tempo"], abs=1e-6)
