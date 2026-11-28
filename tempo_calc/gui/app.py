@@ -242,9 +242,9 @@ def build_gui(session: Session, initial_pack_inventory: dict[str, int]) -> str:
                 "region": region_id,
             }
             try:
-                settings_data["beam_width"] = max(1, int(str(beam_var.get()).strip() or "500"))
+                settings_data["beam_width"] = clamp_beam_width(int(str(beam_var.get()).strip() or "500"))
             except ValueError:
-                settings_data["beam_width"] = 500
+                settings_data["beam_width"] = clamp_beam_width(500)
             settings_data["profiles"] = profiles
             settings_data["active_profile"] = prof_name
             settings_data["window_geometry"] = root.geometry()
