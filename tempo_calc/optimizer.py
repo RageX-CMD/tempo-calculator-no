@@ -229,12 +229,29 @@ def _approx_packs_for_cost(
     return total
 
 
+def _all_pack_yields(inp: OptimizerInput) -> dict[str, float]:
+    """Best single-option yield per item over every known pack type (owned or not)."""
+    out: dict[str, float] = {}
+    for options in inp.pack_options.values():
+        for opt in options:
+            out[opt.item_type] = max(out.get(opt.item_type, 0.0), float(opt.item_count))
+    return out
+
+
+def _marginal_sort_key(hint: MarginalUpgrade) -> tuple[int, float, float]:
+    ratio = hint.tempo_per_pack
+    # Owned-pack estimates first, then other pack types, then upgrades no pack can pay for.
+    tier = 2 if ratio is not None and hint.from_owned_packs else (1 if ratio is not None else 0)
+    return (tier, ratio or 0.0, hint.next_gain)
+
+
 def _compute_marginal_upgrades(
     inp: OptimizerInput,
     summaries: dict[str, UpgradeSummary],
     max_yields: dict[str, float],
 ) -> tuple[MarginalUpgrade, ...]:
     by_key = _systems_by_key(inp.systems)
+    all_yields: dict[str, float] | None = None
     hints: list[MarginalUpgrade] = []
     for key, summary in summaries.items():
         system = by_key.get(key)
@@ -251,15 +268,21 @@ def _compute_marginal_upgrades(
         if not best_cost:
             continue
         approx = _approx_packs_for_cost(best_cost, max_yields)
+        owned = approx > 0
+        if not owned:
+            if all_yields is None:
+                all_yields = _all_pack_yields(inp)
+            approx = _approx_packs_for_cost(best_cost, all_yields)
         hints.append(
             MarginalUpgrade(
                 system_key=key,
                 display_name=system.display_name,
                 next_gain=req.speed_gain,
                 approx_packs=approx,
+                from_owned_packs=owned,
             )
         )
-    hints.sort(key=lambda h: (h.next_gain / max(h.approx_packs, 1e-9), h.next_gain), reverse=True)
+    hints.sort(key=_marginal_sort_key, reverse=True)
     return tuple(hints)
 
 
@@ -562,9 +585,15 @@ def format_allocation_summary(
         lines.append("")
         lines.append("Marginal value (approx. next upgrade tempo per pack-equivalent):")
         for hint in optimization_meta.marginal_upgrades[:12]:
-            ratio = hint.next_gain / max(hint.approx_packs, 1e-9)
-            lines.append(
-                f"- {hint.display_name}: +{hint.next_gain:.1f} tempo "
-                f"(~{hint.approx_packs:.1f} pack-equiv., {ratio:.2f} tempo/pack)"
-            )
+            ratio = hint.tempo_per_pack
+            if ratio is None:
+                detail = "no pack contains the needed items"
+            elif hint.from_owned_packs:
+                detail = f"~{hint.approx_packs:.1f} pack-equiv., {ratio:.2f} tempo/pack"
+            else:
+                detail = (
+                    f"not in your packs; ~{hint.approx_packs:.1f} pack-equiv. of other pack types, "
+                    f"{ratio:.2f} tempo/pack"
+                )
+            lines.append(f"- {hint.display_name}: +{hint.next_gain:.1f} tempo ({detail})")
     return "\n".join(lines)

@@ -51,6 +51,16 @@ class MarginalUpgrade:
     display_name: str
     next_gain: float
     approx_packs: float
+    # False when none of the owned pack types yields the needed items and the
+    # estimate falls back to all known pack types (approx_packs == 0: no pack has them).
+    from_owned_packs: bool = True
+
+    @property
+    def tempo_per_pack(self) -> float | None:
+        """Tempo per pack-equivalent, or None when no pack yields the needed items."""
+        if self.approx_packs <= 0:
+            return None
+        return self.next_gain / self.approx_packs
 
 
 @dataclass(frozen=True, slots=True)
