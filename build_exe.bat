@@ -28,19 +28,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
-set "ICON_FLAG="
-if exist "assets\icon.ico" (
-    set "ICON_FLAG=--icon assets\icon.ico"
-) else if exist "assets\icon.png" (
-    set "ICON_FLAG=--icon assets\icon.png"
+if not exist "assets\icon.ico" (
+    echo Missing assets\icon.ico — commit the converted icon from assets\icon.png.
+    pause
+    exit /b 1
 )
 
-%PY% -m PyInstaller --noconfirm --clean --windowed --onedir --name TempoCalculator %ICON_FLAG% ^
-    --add-data "dbtempo.sql;." ^
-    --add-data "regions.json;." ^
-    --add-data "assets;assets" ^
-    --add-data "Tempo Systems;Tempo Systems" ^
-    power_pack_optimizer.py
+%PY% -m PyInstaller --noconfirm --clean TempoCalculator.spec
 
 if errorlevel 1 (
     echo Build failed.

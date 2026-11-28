@@ -38,13 +38,10 @@ jobs:
         run: python -m pip install "pyinstaller>=6.11.0,<7"
       - name: Build
         shell: cmd
-        run: |
-          python -m PyInstaller --noconfirm --clean --windowed --onedir --name TempoCalculator ^
-            --add-data "dbtempo.sql;." ^
-            --add-data "regions.json;." ^
-            --add-data "assets;assets" ^
-            --add-data "Tempo Systems;Tempo Systems" ^
-            power_pack_optimizer.py
+        run: python -m PyInstaller --noconfirm --clean TempoCalculator.spec
+      - name: Frozen smoke
+        shell: cmd
+        run: dist\TempoCalculator\TempoCalculator.exe --version
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
