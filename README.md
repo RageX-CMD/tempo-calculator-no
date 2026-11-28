@@ -53,19 +53,31 @@ or:
 python power_pack_optimizer.py --gui
 ```
 
-CLI example (pack counts):
+CLI example (preferred pack syntax):
+
+```bat
+python power_pack_optimizer.py --no-gui --pack "Kampfkraft Paket=400" --pack "Kampfkraft Paket 2=100"
+```
+
+Legacy shorthand (still supported):
 
 ```bat
 python power_pack_optimizer.py --kraft1 400 --kraft2 0
 ```
+
+Version: `python power_pack_optimizer.py --version`
 
 Force a region: `--region eu` (or `na` / `asia`).
 
 The default data source is the region’s dump. Alternatives:
 
 - `--use-csv` — CSVs under `Tempo Systems`
-- `--use-mysql` — local MySQL database (do not put the password on the command line)
+- `--use-mysql` — local MySQL database; set `TEMPO_MYSQL_PASSWORD` or use an interactive prompt (`--mysql-password` is deprecated and visible in process listings)
 - `--db path.sql` — explicit dump
+
+Per-region dumps: edit `regions.json` and set each region’s `"db"` file (e.g. `dbtempo_na.sql`). When `"db"` is `null`, the GUI shows an empty state and CLI runs abort until data exists.
+
+See `CHANGELOG.md` for recent upgrades. Phase 3 optimizer notes: `docs/phase3_optimizer_notes.md`.
 
 ## Rebuild the Windows EXE
 
@@ -75,13 +87,39 @@ On a machine with Python:
 build_exe.bat
 ```
 
-Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and game data). Distribute that whole folder.
+Output: `dist\TempoCalculator\TempoCalculator.exe` plus `_internal` (runtime and game data). Distribute that whole folder. `build_exe.bat` bundles `assets/icon.png` when present.
+
+**One-file (`--onefile`)**: possible via PyInstaller, but cold start is slower and Windows SmartScreen is more likely to block unsigned single executables. The default `build_exe.bat` uses `--onedir` as the balanced choice.
+
+## How the optimizer works
+
+1. **Data load** — Tempo systems, level curves, costs, and regional pack rewards are loaded from the region SQL dump (or CSV / MySQL).
+2. **Targets** — For each system, the engine builds upgrade targets from your current levels up to max level (tempo gain and item costs per step).
+3. **Joint Amulets + Script Stones** — Amulet percentage and the five script stones are optimized **together** in one step so stone/amulet trade-offs are not missed.
+4. **Teamarbeit roster** — Teamwork tempo is evaluated from your roster (`level:step:count` units), using the step rewards in `teamwork_steps.csv`.
+5. **Feasibility** — Before beam search, pack allocations must cover item costs. Small inventories use exact integer cover for 1–2 pack types; larger mixes use a greedy cover (logged when the heuristic applies).
+6. **Beam search + Pareto pruning** — Intermediate states keep the best `beam` partial plans ordered by tempo gained vs packs spent; dominated item-cost vectors are dropped. Result text shows **optimal (proven)** when no beam truncation occurred, otherwise **best found (beam N)**.
+7. **Inventory** — Loose items are spent first; regional packs fill the remainder. The summary lists pack and item usage separately plus a marginal “tempo per pack” hint for each system’s next step.
+
+Tune depth with `--beam` (GUI: *Advanced → Beam width*).
+
+## Data pipeline
+
+| Step | What |
+|------|------|
+| Edit CSVs | `Tempo Systems/**` (amulets, stones, refine, spirits, …) |
+| Generate SQL | `python generate_tempo_sql.py --out dbtempo.sql` |
+| Integrity tests | `tests/test_data_integrity.py`, `test_csv_sql_agreement.py`, `test_generate_tempo_sql.py` guard CSV ↔ SQL consistency |
+| Regions | `regions.json` maps `eu` → `dbtempo.sql`; add `na` / `asia` dumps when available |
 
 ## Project layout
 
 | File / folder | Role |
 |---|---|
-| `power_pack_optimizer.py` | Optimizer + GUI |
+| `power_pack_optimizer.py` | Entry script / PyInstaller target |
+| `tempo_calc/` | Optimizer, GUI, CLI package (`__version__` = release version) |
+| `assets/icon.png` | App icon (optional `.ico` on Windows builds) |
+| `CHANGELOG.md` | Release history |
 | `regions.json` | Region registry |
 | `dbtempo.sql` | Tempo and pack data (Europe) |
 | `Tempo Systems/` | CSV sources |

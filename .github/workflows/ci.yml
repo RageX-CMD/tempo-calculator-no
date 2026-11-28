@@ -42,6 +42,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed --onedir --name TempoCalculator ^
             --add-data "dbtempo.sql;." ^
             --add-data "regions.json;." ^
+            --add-data "assets;assets" ^
             --add-data "Tempo Systems;Tempo Systems" ^
             power_pack_optimizer.py
       - name: Upload artifact

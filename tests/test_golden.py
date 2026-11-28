@@ -121,7 +121,7 @@ def _serialize(alloc, tempo, summaries, inv_used):
 
 @pytest.mark.parametrize("case", GOLDEN["cases"], ids=[c["id"] for c in GOLDEN["cases"]])
 def test_golden_scenario(case, eu_optimizer, monkeypatch):
-    systems, packs, _zero = eu_optimizer
+    systems, packs, _zero, make_input = eu_optimizer
     spec = CASE_INPUTS[case["id"]]
     levels = _levels_for(spec["levels"], systems)
     monkeypatch.setattr(opt, "current_levels", levels)
@@ -142,11 +142,14 @@ def test_golden_scenario(case, eu_optimizer, monkeypatch):
     for ptype in pack_opts:
         inv.setdefault(ptype, 0)
 
-    alloc, tempo, summaries, inv_used = opt.optimize_pack_allocation(
-        inv,
-        pack_opts,
+    opt_in = make_input(
+        pack_inventory=inv,
+        pack_options=pack_opts,
+        levels=levels,
+        roster=dict(spec.get("roster") or {}),
         item_inventory=spec.get("items") or {},
     )
+    alloc, tempo, summaries, inv_used, _meta = opt.optimize_pack_allocation(optimizer_input=opt_in)
     got = _serialize(alloc, tempo, summaries, inv_used)
 
     assert got["total_tempo"] == pytest.approx(case["total_tempo"], abs=1e-6)

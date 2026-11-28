@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS "tempo_level" (
 	UNIQUE("system_id","level"),
 	FOREIGN KEY("system_id") REFERENCES "tempo_system"("id") ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS "teamarbeit_step" (
+	"id"	INTEGER,
+	"level"	INTEGER NOT NULL,
+	"total_steps"	INTEGER NOT NULL,
+	"step"	INTEGER NOT NULL,
+	"tempo_gain"	REAL NOT NULL,
+	PRIMARY KEY("id" AUTOINCREMENT),
+	UNIQUE("level","step")
+);
 CREATE TABLE IF NOT EXISTS "tempo_system" (
 	"id"	INTEGER,
 	"name"	TEXT NOT NULL UNIQUE,
@@ -3112,4 +3121,29 @@ INSERT INTO "tempo_cost_option" VALUES (1923,68,7,'unseal_mark',21000.0);
 INSERT INTO "tempo_level" VALUES (1099,68,8,202.0);
 INSERT INTO "tempo_cost_option" VALUES (1924,68,8,'summon_contract',30.0);
 INSERT INTO "tempo_cost_option" VALUES (1925,68,8,'unseal_mark',27000.0);
+INSERT INTO "teamarbeit_step" VALUES (1,1,10,4,22.0);
+INSERT INTO "teamarbeit_step" VALUES (2,1,10,9,25.0);
+INSERT INTO "teamarbeit_step" VALUES (3,2,10,5,25.0);
+INSERT INTO "teamarbeit_step" VALUES (4,2,10,10,35.0);
+INSERT INTO "teamarbeit_step" VALUES (5,3,10,6,37.0);
+INSERT INTO "teamarbeit_step" VALUES (6,3,10,10,37.0);
+INSERT INTO "teamarbeit_step" VALUES (7,4,10,2,45.0);
+INSERT INTO "teamarbeit_step" VALUES (8,4,10,8,45.0);
+INSERT INTO "teamarbeit_step" VALUES (9,5,10,1,30.0);
+INSERT INTO "teamarbeit_step" VALUES (10,5,10,6,33.0);
+INSERT INTO "teamarbeit_step" VALUES (11,5,10,10,30.0);
+INSERT INTO "teamarbeit_step" VALUES (12,6,10,5,57.0);
+INSERT INTO "teamarbeit_step" VALUES (13,6,10,10,60.0);
+INSERT INTO "teamarbeit_step" VALUES (14,7,11,5,38.0);
+INSERT INTO "teamarbeit_step" VALUES (15,7,11,7,45.0);
+INSERT INTO "teamarbeit_step" VALUES (16,7,11,11,50.0);
+INSERT INTO "teamarbeit_step" VALUES (17,8,12,2,43.0);
+INSERT INTO "teamarbeit_step" VALUES (18,8,12,6,52.0);
+INSERT INTO "teamarbeit_step" VALUES (19,8,12,12,47.0);
+INSERT INTO "teamarbeit_step" VALUES (20,9,13,5,62.0);
+INSERT INTO "teamarbeit_step" VALUES (21,9,13,8,45.0);
+INSERT INTO "teamarbeit_step" VALUES (22,9,13,13,55.0);
+INSERT INTO "teamarbeit_step" VALUES (23,10,13,2,53.0);
+INSERT INTO "teamarbeit_step" VALUES (24,10,13,6,65.0);
+INSERT INTO "teamarbeit_step" VALUES (25,10,13,12,57.0);
 COMMIT;
