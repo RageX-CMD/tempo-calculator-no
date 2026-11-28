@@ -33,9 +33,9 @@ def _cumulative_gain(system: PowerSystem, level: int) -> float:
     return sum(req.speed_gain for req in system.levels if req.level <= level)
 
 
-def _pareto_prune(
-    entries: list[tuple[dict[str, float], float, object]], item_types: Sequence[str]
-) -> list[tuple[dict[str, float], float, object]]:
+def _pareto_prune[ParetoPayload](
+    entries: list[tuple[dict[str, float], float, ParetoPayload]], item_types: Sequence[str]
+) -> list[tuple[dict[str, float], float, ParetoPayload]]:
     """EN: Drop every (cost, gain, payload) entry that another entry beats on both cost and gain.
 
     Sorting by the cost vector guarantees a dominating entry is always seen before the
@@ -57,7 +57,7 @@ def _pareto_prune(
         return tuple(cost.get(item, 0.0) for item in item_types)
 
     ordered = sorted(entries, key=lambda entry: (vec(entry[0]), -entry[1]))
-    kept: list[tuple[tuple[float, ...], float, tuple[dict[str, float], float, object]]] = []
+    kept: list[tuple[tuple[float, ...], float, tuple[dict[str, float], float, ParetoPayload]]] = []
     for entry in ordered:
         candidate_vec = vec(entry[0])
         candidate_gain = entry[1]
@@ -104,11 +104,12 @@ def _build_joint_amulette_schriftsteine_targets(
     )
 
     # Each frontier entry: (combined cost, combined tempo gain, {system name: (end level, cost, gain)}).
-    frontier: list[tuple[dict[str, float], float, object]] = [({}, 0.0, {})]
+    StoneUpgradeMeta = dict[str, tuple[int, dict[str, float], float]]
+    frontier: list[tuple[dict[str, float], float, StoneUpgradeMeta]] = [({}, 0.0, {})]
     for system in schrift_systems:
         curr_level = curr_schrift_levels.get(system.name, 0)
         base_gain = _cumulative_gain(system, curr_level)
-        stone_options = [(None, {}, 0.0)]
+        stone_options: list[tuple[int | None, dict[str, float], float]] = [(None, {}, 0.0)]
         for req in system.levels:
             if req.level <= curr_level:
                 continue
@@ -120,13 +121,13 @@ def _build_joint_amulette_schriftsteine_targets(
                 )
             )
 
-        candidates: list[tuple[dict[str, float], float, object]] = []
+        candidates: list[tuple[dict[str, float], float, StoneUpgradeMeta]] = []
         for cost, gain, upgrades in frontier:
             for end_level, stone_cost, stone_gain in stone_options:
                 merged_cost = dict(cost)
                 for item_type, count in stone_cost.items():
                     merged_cost[item_type] = merged_cost.get(item_type, 0.0) + count
-                merged_upgrades = dict(upgrades)
+                merged_upgrades: StoneUpgradeMeta = dict(upgrades)
                 if end_level is not None:
                     merged_upgrades[system.name] = (end_level, stone_cost, stone_gain)
                 candidates.append((merged_cost, gain + stone_gain, merged_upgrades))
@@ -148,7 +149,7 @@ def _build_joint_amulette_schriftsteine_targets(
     )
     base_amulette_bonus = amulette_cum_pct(curr_amulette_level) / 100.0 * base_schrift_total
 
-    combinations: list[tuple[dict[str, float], float, object]] = []
+    combinations: list[tuple[dict[str, float], float, dict[str, UpgradeSummary]]] = []
     for stone_cost, stone_gain, stone_upgrades in frontier:
         end_schrift_total = base_schrift_total + stone_gain
 
@@ -249,7 +250,9 @@ def _build_teamarbeit_targets(
     return targets
 
 
-def _build_system_targets(system: PowerSystem, curr_lvl: int) -> list[tuple[float, dict[str, float], UpgradeSummary]]:
+def _build_system_targets(
+    system: PowerSystem, curr_lvl: int
+) -> list[tuple[float, dict[str, float], UpgradeSummary | None]]:
     """EN: Build (gain, cost, summary) targets for every level the given system could be
     upgraded to from curr_lvl, including every intermediate stopping point.
 
@@ -276,7 +279,7 @@ def _build_system_targets(system: PowerSystem, curr_lvl: int) -> list[tuple[floa
     neuen "extremen" Kompromisspunkt hinzufügen kann.
     """
     remaining_levels = [req for req in system.levels if req.level > curr_lvl]
-    targets: list[tuple[float, dict[str, float], UpgradeSummary]] = [(0.0, {}, None)]
+    targets: list[tuple[float, dict[str, float], UpgradeSummary | None]] = [(0.0, {}, None)]
     if not remaining_levels:
         return targets
 
@@ -307,24 +310,26 @@ def _build_system_targets(system: PowerSystem, curr_lvl: int) -> list[tuple[floa
             base = vec_to_dict(vec)
             for opt in req.cost_options:
                 new_cost = dict(base)
-                for k, v in opt.items():
-                    new_cost[k] = new_cost.get(k, 0.0) + v
+                for item_key, item_count in opt.items():
+                    new_cost[item_key] = new_cost.get(item_key, 0.0) + item_count
                 candidate_vecs.add(vec_key(new_cost))
 
         # Keep only the Pareto-minimal cost vectors (no vector that uses at least as
         # much of every item as another survives).
         candidates = list(candidate_vecs)
-        pareto = []
-        for v in candidates:
+        pareto: list[tuple[float, ...]] = []
+        for cost_vec in candidates:
             dominated = False
             for other in candidates:
-                if other == v:
+                if other == cost_vec:
                     continue
-                if all(a <= b for a, b in zip(other, v, strict=True)) and any(a < b for a, b in zip(other, v, strict=True)):
+                if all(a <= b for a, b in zip(other, cost_vec, strict=True)) and any(
+                    a < b for a, b in zip(other, cost_vec, strict=True)
+                ):
                     dominated = True
                     break
             if not dominated:
-                pareto.append(v)
+                pareto.append(cost_vec)
         frontier = set(pareto)
 
         for vec in frontier:

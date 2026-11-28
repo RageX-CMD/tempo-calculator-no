@@ -101,7 +101,7 @@ def _cover_many_pack_types(
         else:
             need[item] = remaining
         if integer:
-            whole = int(round(packs))
+            whole = round(packs)
             if whole > 0:
                 allocation[(ptype, desc)] = allocation.get((ptype, desc), 0) + whole
 
@@ -264,16 +264,13 @@ def _dual_item_ab_options(
 ) -> list[tuple[int, int]]:
     """Pareto (a on A, b on B) options covering ``need`` for one dual-sourced item."""
     raw: list[tuple[int, int]] = []
-    b_lim = min(int(math.ceil(need / y_b - 1e-12)), cap_b) if y_b > 0 else 0
+    b_lim = min(math.ceil(need / y_b - 1e-12), cap_b) if y_b > 0 else 0
     for b in range(b_lim + 1):
         remaining = need - b * y_b
-        if remaining <= 1e-9:
-            a = 0
-        else:
-            a = int(math.ceil(remaining / y_a - 1e-12))
+        a = 0 if remaining <= 1e-09 else math.ceil(remaining / y_a - 1e-12)
         if a <= cap_a:
             raw.append((a, b))
-    a_only = int(math.ceil(need / y_a - 1e-12)) if y_a > 0 else 0
+    a_only = math.ceil(need / y_a - 1e-12) if y_a > 0 else 0
     if a_only <= cap_a:
         raw.append((a_only, 0))
     return _pareto_filter_ab(raw)
@@ -323,7 +320,7 @@ def _two_pack_dual_dp(
 
     choices: list[_DualChoice] = []
     a_cur = best_a
-    for ndp, parent in reversed(layers):
+    for _ndp, parent in reversed(layers):
         a_prev, choice = parent[a_cur]
         if choice is not None:
             choices.append(choice)
@@ -466,12 +463,12 @@ def _allocate_two_pack_types(
         if y_a <= 0 and y_b <= 0:
             return False, {}
         if y_b <= 0:
-            packs = int(math.ceil(need / y_a - 1e-12))
+            packs = math.ceil(need / y_a - 1e-12)
             fixed_a += packs
             if build_allocation and packs > 0:
                 allocation[(pA, desc_a)] = allocation.get((pA, desc_a), 0) + packs
         elif y_a <= 0:
-            packs = int(math.ceil(need / y_b - 1e-12))
+            packs = math.ceil(need / y_b - 1e-12)
             fixed_b += packs
             if build_allocation and packs > 0:
                 allocation[(pB, desc_b)] = allocation.get((pB, desc_b), 0) + packs
@@ -586,7 +583,7 @@ def _greedy_pack_allocation(
 ) -> tuple[bool, dict[tuple[str, str], int]]:
     """EN: Build one concrete, integer pack allocation satisfying `items_needed`.
 
-    For 1–2 pack types uses the same exact integer solvers as `_check_feasible_fast`.
+    For 1-2 pack types uses the same exact integer solvers as `_check_feasible_fast`.
     For 3+ pack types uses the greedy `_cover_many_pack_types`. Meant to be called once
     on the final chosen result, not inside a hot loop.
 

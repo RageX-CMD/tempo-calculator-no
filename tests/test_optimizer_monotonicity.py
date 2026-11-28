@@ -7,7 +7,7 @@ from tempo_calc.optimizer import optimize_pack_allocation
 
 
 def test_more_packs_same_type_never_lowers_tempo(eu_optimizer):
-    systems, packs, zero, make_input = eu_optimizer
+    _systems, packs, zero, make_input = eu_optimizer
     levels = dict(zero)
     inv = {"Kampfkraft Paket": 40, "Kampfkraft Paket 2": 20}
     for ptype in packs:

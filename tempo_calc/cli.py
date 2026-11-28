@@ -9,7 +9,7 @@ from tempo_calc.security import MYSQL_PASSWORD_ENV, redact_for_log, resolve_mysq
 try:
     import mysql.connector as mysql_connector
 except ImportError:
-    mysql_connector = None  # type: ignore
+    mysql_connector = None
 
 from tempo_calc.data import (
     _build_power_systems,
@@ -210,7 +210,7 @@ def main() -> None:
                 _merge_pack_type_options(loaded_packs, _load_custom_pack_definitions())
             )
         if args.db:
-            db_path = Path(args.db)
+            db_path: Path | None = Path(args.db)
         else:
             db_path = _region_db_path(region_id)
         if db_path is None:

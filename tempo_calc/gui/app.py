@@ -482,7 +482,10 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         )
         label.pack(side=tk.LEFT, fill=tk.X, expand=True)
         for widget in (row, label):
-            widget.bind("<Button-1>", lambda _event, page_name=name: _select_page(page_name))
+            widget.bind(
+                "<Button-1>",
+                lambda _event, page_name=name: _select_page(page_name),  # type: ignore[misc]
+            )
 
         def _on_enter(_event, page_name=name, target=label) -> None:
             """EN: Brighten an inactive sidebar entry on hover.
@@ -985,10 +988,14 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             if cancel_event.is_set():
                 result_queue.put({"kind": "cancelled"})
                 return
-            if not optimal_allocation and not optimal_summaries and not inventory_used:
-                if cancel_event.is_set():
-                    result_queue.put({"kind": "cancelled"})
-                    return
+            if (
+                not optimal_allocation
+                and not optimal_summaries
+                and not inventory_used
+                and cancel_event.is_set()
+            ):
+                result_queue.put({"kind": "cancelled"})
+                return
 
             result_queue.put(
                 {

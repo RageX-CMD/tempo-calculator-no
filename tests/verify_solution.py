@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from tempo_calc.data import SCHRIFTSTEIN_SYSTEM_NAMES
 from tempo_calc.models import OptimizerInput, UpgradeSummary
 from tempo_calc.settings import _apply_item_inventory, _pack_relevant_items_needed

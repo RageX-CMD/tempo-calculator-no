@@ -225,7 +225,9 @@ def load_teamarbeit_step_config_from_csv(path: Path | None = None) -> dict[int, 
     return config
 
 
-def load_teamarbeit_step_config_from_sqlite(conn) -> dict[int, tuple[int, dict[int, float]]]:
+def load_teamarbeit_step_config_from_sqlite(
+    conn: sqlite3.Connection,
+) -> dict[int, tuple[int, dict[int, float]]]:
     """Load teamarbeit_step rows when the table exists in the dump."""
     cur = conn.cursor()
     try:

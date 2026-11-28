@@ -28,6 +28,7 @@ from tempo_calc.items import (
 )
 from tempo_calc.models import PackOption
 from tempo_calc.settings import _show_error
+import contextlib
 
 try:
     import tkinter as tk
@@ -51,7 +52,7 @@ def _set_entry_valid(entry: tk.Entry, valid: bool) -> None:
         entry.configure(highlightbackground=UI_INVALID, highlightcolor=UI_INVALID)
 
 
-def _apply_dark_theme(root: tk.Widget) -> None:
+def _apply_dark_theme(root: tk.Misc) -> None:
     """EN: Recolour the ttk widgets (combobox, progress bar, scrollbar) for the dark theme.
 
     Plain tk widgets are coloured directly where they are created; only ttk needs styles.
@@ -61,10 +62,8 @@ def _apply_dark_theme(root: tk.Widget) -> None:
     Normale tk-Widgets werden direkt beim Erzeugen eingefärbt; nur ttk braucht Styles.
     """
     style = ttk.Style(root)
-    try:
+    with contextlib.suppress(tk.TclError):
         style.theme_use("clam")
-    except tk.TclError:
-        pass
 
     style.configure(
         "Dark.TCombobox",
@@ -105,7 +104,7 @@ def _apply_dark_theme(root: tk.Widget) -> None:
     style.layout(
         "Dark.Vertical.TScrollbar",
         [
-            (
+            (  # type: ignore[list-item]
                 "Vertical.Scrollbar.trough",
                 {
                     "sticky": "ns",
@@ -279,7 +278,7 @@ def _make_scrollable_area(parent: tk.Widget) -> tk.Frame:
 
 
 def _prompt_custom_pack_dialog(
-    parent: tk.Widget, reserved_names: Sequence[str] | None = None
+    parent: tk.Misc, reserved_names: Sequence[str] | None = None
 ) -> tuple[str, list[PackOption]] | None:
     """EN: Dialog to name a pack and enter reward counts per known item.
 
@@ -288,7 +287,7 @@ def _prompt_custom_pack_dialog(
     dialog = tk.Toplevel(parent)
     dialog.title("Add pack")
     dialog.configure(bg=UI_BG)
-    dialog.transient(parent)
+    dialog.transient(parent)  # type: ignore[call-overload]
     dialog.grab_set()
     dialog.geometry("560x640")
 

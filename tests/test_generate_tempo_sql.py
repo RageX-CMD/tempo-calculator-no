@@ -15,18 +15,18 @@ def _fingerprint(sql_text: str):
     conn.row_factory = sqlite3.Row
     conn.executescript(sql_text)
     systems = {row["name"]: row["display_name"] for row in conn.execute("SELECT name, display_name FROM tempo_system")}
-    levels = {}
+    levels: dict[str, dict[int, float]] = {}
     for row in conn.execute(
         "SELECT s.name, l.level, l.speed_gain FROM tempo_level l JOIN tempo_system s ON s.id = l.system_id"
     ):
         levels.setdefault(row["name"], {})[int(row["level"])] = float(row["speed_gain"])
-    costs = {}
+    costs: dict[str, dict[int, dict[str, float]]] = {}
     for row in conn.execute(
         "SELECT s.name, c.level, c.item_type, c.item_count "
         "FROM tempo_cost_option c JOIN tempo_system s ON s.id = c.system_id"
     ):
         costs.setdefault(row["name"], {}).setdefault(int(row["level"]), {})[row["item_type"]] = float(row["item_count"])
-    packs = {}
+    packs: dict[str, list[tuple[str, str, float]]] = {}
     for row in conn.execute(
         "SELECT pt.name, po.description, po.item_type, po.item_count "
         "FROM pack_option po JOIN pack_type pt ON pt.id = po.pack_type_id "
