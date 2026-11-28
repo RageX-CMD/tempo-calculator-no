@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tempo_calc.models import LevelRequirement, OptimizerInput, PackOption, PowerSystem, UpgradeSummary
-from tempo_calc.optimizer import _beam_prune, optimize_pack_allocation
+from tempo_calc.optimizer import _beam_prune, _format_optimality_label, optimize_pack_allocation
 
 
 def _synthetic_states(count: int) -> dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]]:
@@ -12,6 +14,25 @@ def _synthetic_states(count: int) -> dict[tuple[float, ...], tuple[float, dict[s
         key = (float(i), float(i + 1))
         states[key] = (float(i), {})
     return states
+
+
+@pytest.mark.parametrize(
+    ("beam_truncated", "feasibility_heuristic", "expected"),
+    [
+        (True, False, "best found (beam 500)"),
+        (False, True, "best found (heuristic feasibility)"),
+        (True, True, "best found (beam 500, heuristic feasibility)"),
+        (False, False, "best found"),
+    ],
+)
+def test_optimality_label_reasons(beam_truncated: bool, feasibility_heuristic: bool, expected: str) -> None:
+    label = _format_optimality_label(
+        beam=500,
+        proven=False,
+        beam_truncated=beam_truncated,
+        feasibility_heuristic=feasibility_heuristic,
+    )
+    assert label == expected
 
 
 def test_beam_prune_prefilter_sets_truncated():

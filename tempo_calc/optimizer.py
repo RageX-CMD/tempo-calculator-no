@@ -118,51 +118,25 @@ def _beam_prune(
         candidates = new_states
 
     survivors: dict[tuple[float, ...], tuple[float, dict[str, UpgradeSummary]]] = {}
-    by_tempo_desc: list[tuple[float, tuple[float, ...]]] = []
-
-    def _remove_survivor(key: tuple[float, ...]) -> None:
-        del survivors[key]
-        idx = next(i for i, (_t, k) in enumerate(by_tempo_desc) if k == key)
-        by_tempo_desc.pop(idx)
-
-    def _add_survivor(key: tuple[float, ...], tempo: float, payload: tuple[float, dict]) -> None:
-        survivors[key] = payload
-        lo, hi = 0, len(by_tempo_desc)
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if by_tempo_desc[mid][0] < tempo - 1e-9:
-                hi = mid
-            else:
-                lo = mid + 1
-        by_tempo_desc.insert(lo, (tempo, key))
-
     for items_tuple, payload in candidates.items():
         tempo, summaries = payload
         cost = pack_cost[items_tuple]
         dominated = False
         stale_keys: list[tuple[float, ...]] = []
-        for kept_tempo, kept_items in by_tempo_desc:
-            if kept_tempo + 1e-9 < tempo:
-                break
-            kept_cost = pack_cost[kept_items]
-            if kept_cost > cost + 1e-9:
-                continue
-            if _items_component_leq(kept_items, items_tuple):
-                dominated = True
-                break
-        if dominated:
-            continue
         for kept_items, (kept_tempo, _) in survivors.items():
             kept_cost = pack_cost[kept_items]
-            if tempo + 1e-9 < kept_tempo:
-                continue
-            if cost > kept_cost + 1e-9:
-                continue
-            if _items_component_leq(items_tuple, kept_items):
+            if not dominated and kept_tempo + 1e-9 >= tempo and kept_cost <= cost + 1e-9:
+                if _items_component_leq(kept_items, items_tuple):
+                    dominated = True
+            elif tempo + 1e-9 >= kept_tempo and cost <= kept_cost + 1e-9 and _items_component_leq(
+                items_tuple, kept_items
+            ):
                 stale_keys.append(kept_items)
+        if dominated:
+            continue
         for k in stale_keys:
-            _remove_survivor(k)
-        _add_survivor(items_tuple, tempo, (tempo, summaries))
+            del survivors[k]
+        survivors[items_tuple] = (tempo, summaries)
 
     ranked = sorted(
         survivors.keys(),

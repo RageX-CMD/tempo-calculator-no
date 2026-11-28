@@ -56,6 +56,12 @@ infeasible branches on large inventories (hence unchanged beam-500 goldens on 40
 |-------|----------------------------|
 | Before yield-cache reuse (post Phase 3 feasibility) | ~24.5s |
 | After P3#13 shared yield cache per optimize run | ~24.35s (agent env, 2026-11-28) |
+| After round-2 three-stage feasibility (incl. stage-3 DP) | ~189 s (same case; stage-3 hits dominate) |
+| After round-2 beam-prune simplification (review #4) | see prune change; profile incomplete when agents stopped |
+
+## Optimality labels (review round 2 #5)
+
+Unproven runs name the cause: `best found (beam N)`, `best found (heuristic feasibility)`, or both.
 
 ## Two-pack feasibility (review round 2, item #1)
 
