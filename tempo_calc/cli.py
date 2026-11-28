@@ -3,6 +3,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from tempo_calc import __version__
+from tempo_calc.security import MYSQL_PASSWORD_ENV, redact_for_log, resolve_mysql_password
+
 try:
     import mysql.connector as mysql_connector
 except ImportError:
@@ -56,7 +59,12 @@ def parse_args() -> argparse.Namespace:
     DE: Legt die Kommandozeilen-Optionen fest und liest sie ein.
     """
     parser = argparse.ArgumentParser(
-        description="Optimize Naruto Online tempo pack selection for available Kampfkraft packs."
+        description="Optimize Naruto Online tempo pack selection for available Kampfkraft packs.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
     )
     parser.add_argument(
         "--kraft1",
@@ -141,7 +149,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mysql-host", type=str, default="localhost", help="MySQL host")
     parser.add_argument("--mysql-port", type=int, default=3306, help="MySQL port")
     parser.add_argument("--mysql-user", type=str, default="root", help="MySQL user")
-    parser.add_argument("--mysql-password", type=str, default="", help="MySQL password")
+    parser.add_argument(
+        "--mysql-password",
+        type=str,
+        default="",
+        help=f"Deprecated: use {MYSQL_PASSWORD_ENV} or an interactive prompt instead",
+    )
     parser.add_argument("--mysql-database", type=str, default="tempo_data", help="MySQL database name")
     parser.add_argument(
         "--verbose",
@@ -171,13 +184,14 @@ def main() -> None:
     global power_systems, raw_power_systems, current_levels, teamarbeit_roster
     args = parse_args()
     log_path = _setup_logging(verbose=args.verbose)
-    logger.debug("Arguments: %s", vars(args))
+    logger.debug("Arguments: %s", redact_for_log(vars(args)))
 
+    mysql_password = resolve_mysql_password(args.mysql_password)
     mysql_config = {
         "host": args.mysql_host,
         "port": args.mysql_port,
         "user": args.mysql_user,
-        "password": args.mysql_password,
+        "password": mysql_password,
         "database": args.mysql_database,
     }
 
