@@ -446,6 +446,7 @@ def _allocate_two_pack_types(
     *,
     yield_cache: dict[tuple[str, str], tuple[float, str]] | None = None,
     build_allocation: bool,
+    heuristic_used: list[bool] | None = None,
 ) -> tuple[bool, dict[tuple[str, str], int]]:
     """Exact integer two-pack cover via item-by-item Pareto DP on (A used, B needed).
 
@@ -487,6 +488,9 @@ def _allocate_two_pack_types(
         return True, {k: v for k, v in allocation.items() if v > 0} if build_allocation else allocation
 
     if max(budget_a, budget_b) > _TWO_PACK_EXACT_MAX_BUDGET:
+        # Review P1#3: legacy water-fill is heuristic; exact DP is capped at 96 per pool.
+        # TODO: raise _TWO_PACK_EXACT_MAX_BUDGET when runtime allows (see phase3_optimizer_notes).
+        _set_feasibility_heuristic_flag(heuristic_used)
         return _allocate_two_pack_waterfill_legacy(
             needed_items,
             pack_inventory,
@@ -512,10 +516,17 @@ def _allocate_two_pack_types(
     return True, allocation
 
 
+def _set_feasibility_heuristic_flag(heuristic_used: list[bool] | None) -> None:
+    if heuristic_used is not None:
+        heuristic_used[0] = True
+
+
 def _check_feasible_fast(
     items_needed: dict[str, float],
     pack_inventory: dict[str, int],
     pack_type_options: dict[str, list[PackOption]],
+    *,
+    heuristic_used: list[bool] | None = None,
 ) -> bool:
     """EN: Fast feasibility check: can `items_needed` be covered by the available packs?
 
@@ -557,11 +568,13 @@ def _check_feasible_fast(
             pB,
             yield_cache=yield_cache,
             build_allocation=False,
+            heuristic_used=heuristic_used,
         )
         return ok
 
     if sum(pack_inventory.values()) <= _FEASIBILITY_HEURISTIC_PACK_LIMIT:
         return _brute_pack_assignment_feasible(items_needed, pack_inventory, pack_type_options)
+    _set_feasibility_heuristic_flag(heuristic_used)
     ok, _ = _cover_many_pack_types(needed_items, pack_inventory, pack_type_options, integer=True)
     return ok
 
