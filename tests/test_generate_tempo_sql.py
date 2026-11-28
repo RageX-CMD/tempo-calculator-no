@@ -35,8 +35,18 @@ def _fingerprint(sql_text: str):
         packs.setdefault(row["name"], []).append(
             (row["description"], row["item_type"], float(row["item_count"]))
         )
+    teamarbeit_steps: list[tuple[int, int, int, float]] = []
+    if conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='teamarbeit_step'"
+    ).fetchone():
+        for row in conn.execute(
+            "SELECT level, total_steps, step, tempo_gain FROM teamarbeit_step ORDER BY level, step"
+        ):
+            teamarbeit_steps.append(
+                (int(row["level"]), int(row["total_steps"]), int(row["step"]), float(row["tempo_gain"]))
+            )
     conn.close()
-    return systems, levels, costs, packs
+    return systems, levels, costs, packs, teamarbeit_steps
 
 
 def test_generate_tempo_sql_matches_dbtempo(tmp_path: Path):
@@ -49,3 +59,4 @@ def test_generate_tempo_sql_matches_dbtempo(tmp_path: Path):
     assert actual[1] == expected[1]
     assert actual[2] == expected[2]
     assert actual[3] == expected[3]
+    assert actual[4] == expected[4]
