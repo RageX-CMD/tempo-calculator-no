@@ -6,7 +6,6 @@ from pathlib import Path
 
 from tempo_calc.items import (
     ITEM_DISPLAY_NAMES,
-    _item_display_name,
     _pack_option_description,
     _resolve_item_type,
     power_pack_type_options,

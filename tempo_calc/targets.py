@@ -72,7 +72,7 @@ def _build_joint_amulette_schriftsteine_targets(
     amulette_system: PowerSystem,
     curr_schrift_levels: Dict[str, int],
     curr_amulette_level: int,
-) -> List[Tuple[float, Dict[str, float], Dict[str, "UpgradeSummary"]]]:
+) -> List[Tuple[float, Dict[str, float], Dict[str, UpgradeSummary]]]:
     """EN: Amulette's tempo bonus is a percentage of the *combined* tempo of all five
     Schriftsteine, so the six systems can't be optimized independently - the value of an
     Amulette level depends on where the stones end up, and the value of a stone level
@@ -246,7 +246,7 @@ def _build_teamarbeit_targets(
     return targets
 
 
-def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[float, Dict[str, float], "UpgradeSummary"]]:
+def _build_system_targets(system: PowerSystem, curr_lvl: int) -> List[Tuple[float, Dict[str, float], UpgradeSummary]]:
     """EN: Build (gain, cost, summary) targets for every level the given system could be
     upgraded to from curr_lvl, including every intermediate stopping point.
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
 try:
@@ -32,7 +31,6 @@ from tempo_calc.models import (
     current_levels,
     power_pack_inventory,
     power_systems,
-    raw_power_systems,
     teamarbeit_roster,
 )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation

@@ -6,7 +6,6 @@ from threading import Event
 
 from tempo_calc.data import (
     RED_GEIST_SPIRITS,
-    SCHRIFTSTEIN_SYSTEM_NAMES,
     _format_geist_level,
     _parse_geist_level,
 )
@@ -18,9 +17,7 @@ from tempo_calc.gui.theme import (
     UI_BORDER,
     UI_FONT_BASE,
     UI_FONT_LABEL,
-    UI_FONT_SECTION,
     UI_FONT_SMALL,
-    UI_FONT_STAT,
     UI_FONT_TITLE,
     UI_INPUT_BG,
     UI_MUTED,
@@ -46,7 +43,7 @@ from tempo_calc.gui.widgets import (
     tk,
     ttk,
 )
-from tempo_calc.items import ITEM_DISPLAY_NAMES, _item_display_name
+from tempo_calc.items import _item_display_name
 from tempo_calc.models import (
     OptimizerInput,
     PackOption,
@@ -56,7 +53,7 @@ from tempo_calc.models import (
 )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
 from tempo_calc.paths import DEFAULT_REGION_ID, logger
-from tempo_calc.regions import _load_region_registry, _profile_region_id, _region_display_name
+from tempo_calc.regions import _load_region_registry, _profile_region_id
 from tempo_calc.settings import _load_user_settings, _save_user_settings, _show_error
 from tempo_calc.targets import EXCLUDED_SYSTEMS
 from tempo_calc.teamarbeit import (

@@ -11,12 +11,10 @@ from tempo_calc.gui.theme import (
     UI_FONT_SECTION,
     UI_FONT_SMALL,
     UI_FONT_STAT,
-    UI_FONT_TITLE,
     UI_INPUT_BG,
     UI_MUTED,
     UI_PANEL,
     UI_PANEL_ALT,
-    UI_SIDEBAR,
     UI_SIDEBAR_ACTIVE,
     UI_TEXT,
 )

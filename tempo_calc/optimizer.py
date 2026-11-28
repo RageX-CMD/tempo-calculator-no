@@ -179,7 +179,7 @@ def optimize_pack_allocation(
         for items_tuple in sorted_items:
             tempo = new_states[items_tuple][0]
             is_dominated = False
-            for p_items in pruned_states.keys():
+            for p_items in pruned_states:
                 p_tempo = pruned_states[p_items][0]
                 if p_tempo >= tempo:
                     if all(p <= i for p, i in zip(p_items, items_tuple, strict=True)):

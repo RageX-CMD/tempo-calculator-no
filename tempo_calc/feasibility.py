@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 
 from tempo_calc.models import PackOption
-from tempo_calc.paths import logger
 from tempo_calc.settings import _pack_relevant_items_needed
 
 def _usable_pack_inventory(
