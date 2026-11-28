@@ -4,9 +4,12 @@ import queue
 import threading
 from threading import Event
 
+from tempo_calc import __version__
 from tempo_calc.data import (
+    GEIST_LEVEL_LABELS,
     RED_GEIST_SPIRITS,
     _format_geist_level,
+    _get_relevant_item_types,
     _parse_geist_level,
 )
 from tempo_calc.gui.theme import (
@@ -15,6 +18,7 @@ from tempo_calc.gui.theme import (
     UI_ACCENT_BLUE,
     UI_BG,
     UI_BORDER,
+    UI_FONT,
     UI_FONT_BASE,
     UI_FONT_LABEL,
     UI_FONT_SMALL,
@@ -36,6 +40,7 @@ from tempo_calc.gui.widgets import (
     _make_scrollable_area,
     _make_stat_card,
     _prompt_custom_pack_dialog,
+    _set_entry_valid,
     filedialog,
     messagebox,
     scrolledtext,
@@ -47,14 +52,23 @@ from tempo_calc.items import _item_display_name
 from tempo_calc.models import (
     OptimizerInput,
     PackOption,
+    PowerSystem,
     TEAMARBEIT_COST_PER_NODE,
     TEAMARBEIT_LEVEL_CONFIG,
+    UpgradeSummary,
     power_systems,
 )
 from tempo_calc.optimizer import format_allocation_summary, optimize_pack_allocation
-from tempo_calc.paths import DEFAULT_REGION_ID, logger
-from tempo_calc.regions import _load_region_registry, _profile_region_id
-from tempo_calc.settings import _load_user_settings, _save_user_settings, _show_error
+from tempo_calc.paths import DEFAULT_REGION_ID, LOG_DIR, logger
+from tempo_calc.paths import _resource_dir
+from tempo_calc.regions import (
+    _load_region_registry,
+    _profile_region_id,
+    _region_db_path,
+    _region_display_name,
+    _region_has_data,
+)
+from tempo_calc.settings import _load_user_settings, _save_user_settings, _show_error, _upsert_custom_pack
 from tempo_calc.targets import EXCLUDED_SYSTEMS
 from tempo_calc.teamarbeit import (
     _ensure_teamarbeit_config,
@@ -63,6 +77,18 @@ from tempo_calc.teamarbeit import (
     _parse_teamarbeit_roster,
     _serialize_teamarbeit_roster,
 )
+
+
+def _max_level_for_system(system: PowerSystem) -> int:
+    if system.name.startswith("geist_"):
+        return 8
+    if not system.levels:
+        return 0
+    return max(req.level for req in system.levels)
+
+
+def _system_by_name(name: str) -> PowerSystem | None:
+    return next((s for s in power_systems if s.name == name), None)
 
 
 def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[str, list[PackOption]]) -> str:
@@ -78,12 +104,26 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
 
     root = tk.Tk()
     root.title("Naruto Online Tempo Optimizer")
-    root.geometry("1080x840")
     root.minsize(960, 720)
     root.configure(bg=UI_BG)
     _apply_dark_theme(root)
 
     settings_data = _load_user_settings()
+    saved_geometry = settings_data.get("window_geometry")
+    if isinstance(saved_geometry, str) and saved_geometry.strip():
+        try:
+            root.geometry(saved_geometry.strip())
+        except tk.TclError:
+            root.geometry("1080x840")
+    else:
+        root.geometry("1080x840")
+
+    icon_path = _resource_dir() / "assets" / "icon.png"
+    if icon_path.is_file():
+        try:
+            root.iconphoto(True, tk.PhotoImage(file=str(icon_path)))
+        except tk.TclError:
+            logger.debug("Could not set window icon from %s", icon_path)
     beam_var = tk.StringVar(value=str(settings_data.get("beam_width", 500)))
     active_profile = tk.StringVar(value=settings_data.get("active_profile", "Default"))
     profiles = settings_data.get("profiles", {"Default": {"levels": {}, "pack_inventory": {}, "item_inventory": {}, "region": DEFAULT_REGION_ID}})
@@ -96,7 +136,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     current_level_vars: Dict[str, tk.StringVar] = {}
     pack_vars: Dict[str, tk.StringVar] = {}
     item_vars: Dict[str, tk.StringVar] = {}
+    field_entries: Dict[str, tk.Entry] = {}
     teamarbeit_var: tk.StringVar = tk.StringVar(value="")
+    teamarbeit_entry_ref: list[tk.Entry | None] = [None]
     region_name_to_id = {name: rid for rid, name in region_names.items()}
     region_var = tk.StringVar(
         value=region_names.get(
@@ -105,14 +147,24 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         )
     )
 
+    def _mark_field_valid(field_key: str, valid: bool) -> None:
+        entry = field_entries.get(field_key)
+        if entry is not None:
+            _set_entry_valid(entry, valid)
+
+    def _reset_field_validation() -> None:
+        for entry in field_entries.values():
+            _set_entry_valid(entry, True)
+
     def _collect_gui_settings() -> Tuple[Dict[str, int], Dict[str, int], Dict[str, int]]:
         """EN: Read all input fields; raises ValueError after reporting an invalid entry.
 
         DE: Liest alle Eingabefelder; löst ValueError aus, nachdem ein ungültiger Wert
         gemeldet wurde.
         """
+        _reset_field_validation()
 
-        def _parse_int_value(value: str, field_name: str) -> int:
+        def _parse_int_value(value: str, field_name: str, field_key: str) -> int:
             """EN: Parse one field as a non-negative integer; empty means 0.
 
             DE: Liest ein Feld als nicht negative Ganzzahl; leer bedeutet 0.
@@ -122,9 +174,11 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                 return 0
             try:
                 parsed = int(value)
-                if parsed < 0: raise ValueError
+                if parsed < 0:
+                    raise ValueError
                 return parsed
             except ValueError:
+                _mark_field_valid(field_key, False)
                 _show_error(f"Please enter a valid non-negative integer for {field_name}.")
                 raise
 
@@ -132,18 +186,28 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         for system_name, var in current_level_vars.items():
             if system_name.startswith("geist_"):
                 try:
-                    gui_current_levels[system_name] = _parse_geist_level(var.get(), system_name)
+                    parsed = _parse_geist_level(var.get(), system_name)
                 except ValueError as exc:
                     _show_error(str(exc))
                     raise
+                parsed = min(parsed, 8)
+                gui_current_levels[system_name] = parsed
+                var.set(_format_geist_level(parsed))
             else:
-                gui_current_levels[system_name] = _parse_int_value(var.get(), system_name)
+                parsed = _parse_int_value(var.get(), system_name, system_name)
+                system = _system_by_name(system_name)
+                if system is not None:
+                    max_lvl = _max_level_for_system(system)
+                    if max_lvl and parsed > max_lvl:
+                        parsed = max_lvl
+                        var.set(str(parsed))
+                gui_current_levels[system_name] = parsed
         gui_pack_inventory = {
-            pack_type: _parse_int_value(var.get(), pack_type)
+            pack_type: _parse_int_value(var.get(), pack_type, f"pack:{pack_type}")
             for pack_type, var in pack_vars.items()
         }
         gui_item_inventory = {
-            item_type: _parse_int_value(var.get(), _item_display_name(item_type))
+            item_type: _parse_int_value(var.get(), _item_display_name(item_type), f"item:{item_type}")
             for item_type, var in item_vars.items()
         }
         return gui_current_levels, gui_pack_inventory, gui_item_inventory
@@ -156,6 +220,8 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         try:
             return _parse_teamarbeit_roster(teamarbeit_var.get())
         except ValueError as exc:
+            if teamarbeit_entry_ref[0] is not None:
+                _set_entry_valid(teamarbeit_entry_ref[0], False)
             _show_error(f"Teamwork: {exc}")
             raise
 
@@ -184,6 +250,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
                 settings_data["beam_width"] = 500
             settings_data["profiles"] = profiles
             settings_data["active_profile"] = prof_name
+            settings_data["window_geometry"] = root.geometry()
             _save_user_settings(settings_data)
         except ValueError:
             pass
@@ -255,6 +322,15 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         anchor="w",
     ).pack(anchor="w")
 
+    def _show_about() -> None:
+        if messagebox is None:
+            return
+        messagebox.showinfo(
+            "About Tempo Optimizer",
+            f"Naruto Online tempo pack optimizer\nVersion {__version__}\n\n"
+            "Open source · no telemetry · local data only.",
+        )
+
     header_right = tk.Frame(header, bg=UI_PANEL)
     header_right.pack(side=tk.RIGHT, padx=20, pady=16)
     tk.Label(header_right, text="Region", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL).pack(side=tk.LEFT, padx=(0, 8))
@@ -308,7 +384,8 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     )
     profile_cb.pack(side=tk.LEFT, padx=(0, 8))
     profile_cb.bind("<<ComboboxSelected>>", _on_profile_change)
-    _make_button(header_right, "New profile", _new_profile).pack(side=tk.LEFT)
+    _make_button(header_right, "New profile", _new_profile).pack(side=tk.LEFT, padx=(0, 8))
+    _make_button(header_right, "About", _show_about).pack(side=tk.LEFT)
 
     tk.Frame(root, bg=UI_ACCENT_BLUE, height=2).pack(fill=tk.X)
 
@@ -323,17 +400,41 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     ).pack(fill=tk.X, padx=16, pady=(18, 10))
     nav_frame = tk.Frame(sidebar, bg=UI_SIDEBAR)
     nav_frame.pack(fill=tk.X)
-    tk.Label(
+    region_dump = _region_db_path(loaded_region_id)
+    data_source_line = region_dump.name if region_dump is not None else "no dump configured"
+    sidebar_data_label = tk.Label(
         sidebar,
-        text=f"Region:\n{region_var.get()}\n\nTempo data from\ndbtempo.sql\n\nLogs in\n{LOG_DIR.name}/",
+        text=(
+            f"Region:\n{region_var.get()}\n\n"
+            f"Tempo data:\n{data_source_line}\n\n"
+            f"Logs in\n{LOG_DIR.name}/"
+        ),
         bg=UI_SIDEBAR,
         fg="#5c718a",
         font=UI_FONT_SMALL,
         justify=tk.LEFT,
-    ).pack(side=tk.BOTTOM, anchor="w", padx=16, pady=16)
+    )
+    sidebar_data_label.pack(side=tk.BOTTOM, anchor="w", padx=16, pady=16)
 
     content = tk.Frame(body, bg=UI_BG)
     content.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=16, pady=14)
+
+    if not power_systems or not _region_has_data(loaded_region_id):
+        empty_banner = tk.Frame(content, bg=UI_PANEL, highlightbackground=UI_BORDER, highlightthickness=1)
+        empty_banner.pack(fill=tk.X, pady=(0, 10))
+        tk.Label(
+            empty_banner,
+            text=(
+                f"No tempo or pack data for {_region_display_name(loaded_region_id)} yet.\n"
+                "Point regions.json at a per-region SQL dump (e.g. dbtempo_na.sql) or switch to Europe.\n"
+                "You can still edit profiles and inventory; optimization stays disabled until data exists."
+            ),
+            bg=UI_PANEL,
+            fg=UI_MUTED,
+            font=UI_FONT_SMALL,
+            justify=tk.LEFT,
+            anchor="w",
+        ).pack(fill=tk.X, padx=14, pady=12)
     content.grid_rowconfigure(0, weight=1)
     content.grid_columnconfigure(0, weight=1)
 
@@ -455,7 +556,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             ).grid(row=row, column=column + 1, sticky="w", padx=(0, 22), pady=4)
         else:
             var = tk.StringVar(value=str(stored_level))
-            _make_entry(parent, var, 8).grid(row=row, column=column + 1, sticky="w", padx=(0, 22), pady=4)
+            entry = _make_entry(parent, var, 8)
+            entry.grid(row=row, column=column + 1, sticky="w", padx=(0, 22), pady=4)
+            field_entries[system.name] = entry
         current_level_vars[system.name] = var
 
     for category in visible_categories:
@@ -474,7 +577,10 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             tk.Label(
                 teamarbeit_row, text="Units", bg=UI_PANEL, fg=UI_MUTED, font=UI_FONT_LABEL, anchor="w", width=12
             ).pack(side=tk.LEFT)
-            _make_entry(teamarbeit_row, teamarbeit_var, 44).pack(side=tk.LEFT)
+            entry = _make_entry(teamarbeit_row, teamarbeit_var, 44)
+            entry.pack(side=tk.LEFT)
+            teamarbeit_entry_ref[0] = entry
+            field_entries["teamarbeit"] = entry
             for note in (
                 "Format: level:step:count  (e.g. \"1:0:2, 3:5:1\" = 2 units at level 1 step 0, 1 unit at level 3 step 5)",
                 "Tempo only appears on certain steps (e.g. L1 step 4/9, L2 step 5/10, …).",
@@ -516,7 +622,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         ).grid(row=pack_row, column=0, sticky="w", padx=(2, 10), pady=5)
         var = tk.StringVar(value=str(prof_data.get("pack_inventory", {}).get(pack_type, 0)))
         pack_vars[pack_type] = var
-        _make_entry(packs_body, var, 8).grid(row=pack_row, column=1, sticky="w", pady=5)
+        pack_entry = _make_entry(packs_body, var, 8)
+        pack_entry.grid(row=pack_row, column=1, sticky="w", pady=5)
+        field_entries[f"pack:{pack_type}"] = pack_entry
 
     def _add_custom_pack_from_gui() -> None:
         """EN: Save a user-defined pack type and reload so it appears in the list.
@@ -569,7 +677,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         ).grid(row=item_row, column=0, sticky="w", padx=(2, 10), pady=4)
         var = tk.StringVar(value=str(prof_data.get("item_inventory", {}).get(item_type, 0)))
         item_vars[item_type] = var
-        _make_entry(items_host, var, 8).grid(row=item_row, column=1, sticky="w", pady=4)
+        item_entry = _make_entry(items_host, var, 8)
+        item_entry.grid(row=item_row, column=1, sticky="w", pady=4)
+        field_entries[f"item:{item_type}"] = item_entry
     items_host.grid_columnconfigure(1, weight=1)
 
     advanced_body = _make_card(
@@ -586,7 +696,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         anchor="w",
         width=36,
     ).grid(row=0, column=0, sticky="w", padx=(2, 10), pady=5)
-    _make_entry(advanced_body, beam_var, 8).grid(row=0, column=1, sticky="w", pady=5)
+    beam_entry = _make_entry(advanced_body, beam_var, 8)
+    beam_entry.grid(row=0, column=1, sticky="w", pady=5)
+    field_entries["beam_width"] = beam_entry
     advanced_body.grid_columnconfigure(1, weight=1)
 
     result_page = _add_page("Result")
@@ -644,6 +756,14 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
             with open(f, "w", encoding="utf-8") as out:
                 out.write(output_box.get("1.0", tk.END))
 
+    def _copy_result() -> None:
+        text = output_box.get("1.0", tk.END).strip()
+        if not text:
+            return
+        root.clipboard_clear()
+        root.clipboard_append(text)
+        _set_status("Copied to clipboard", "#4cc38a")
+
     export_row = tk.Frame(result_body, bg=UI_PANEL)
     export_row.pack(fill=tk.X, pady=(10, 0))
     btn_exp_md = _make_button(export_row, "Export Markdown", _export_md)
@@ -652,6 +772,9 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
     btn_exp_txt = _make_button(export_row, "Export TXT", _export_txt)
     btn_exp_txt.configure(state=tk.DISABLED)
     btn_exp_txt.pack(side=tk.RIGHT, padx=(0, 8))
+    btn_copy = _make_button(export_row, "Copy to clipboard", _copy_result)
+    btn_copy.configure(state=tk.DISABLED)
+    btn_copy.pack(side=tk.RIGHT, padx=(0, 8))
 
     footer = tk.Frame(root, bg=UI_PANEL)
     footer.pack(fill=tk.X, side=tk.BOTTOM)
@@ -738,6 +861,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         progress_bar.stop()
         btn_exp_md.config(state=tk.NORMAL)
         btn_exp_txt.config(state=tk.NORMAL)
+        btn_copy.config(state=tk.NORMAL)
         _select_page("Result")
 
     result_queue: queue.Queue = queue.Queue()
@@ -789,6 +913,7 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
         cancel_button.config(state=tk.NORMAL)
         btn_exp_md.config(state=tk.DISABLED)
         btn_exp_txt.config(state=tk.DISABLED)
+        btn_copy.config(state=tk.DISABLED)
 
         try:
             gui_current_levels, gui_pack_inventory, gui_item_inventory = _collect_gui_settings()
@@ -896,6 +1021,12 @@ def build_gui(initial_pack_inventory: dict[str, int], pack_type_options: dict[st
 
         DE: Sichert die Eingaben, bevor das Fenster geschlossen wird.
         """
+        try:
+            settings_data = _load_user_settings()
+            settings_data["window_geometry"] = root.geometry()
+            _save_user_settings(settings_data)
+        except OSError:
+            logger.exception("Could not save window geometry")
         _persist_gui_settings()
         root.destroy()
 

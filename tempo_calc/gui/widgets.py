@@ -30,6 +30,17 @@ except ImportError:
     simpledialog = None  # type: ignore
     ttk = None  # type: ignore
 
+UI_INVALID = "#e05561"
+
+
+def _set_entry_valid(entry: tk.Entry, valid: bool) -> None:
+    """Highlight an input field as valid (default border) or invalid (red border)."""
+    if valid:
+        entry.configure(highlightbackground=UI_BORDER, highlightcolor=UI_ACCENT)
+    else:
+        entry.configure(highlightbackground=UI_INVALID, highlightcolor=UI_INVALID)
+
+
 def _apply_dark_theme(root: tk.Widget) -> None:
     """EN: Recolour the ttk widgets (combobox, progress bar, scrollbar) for the dark theme.
 
