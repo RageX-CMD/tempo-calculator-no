@@ -6,26 +6,26 @@ from tempo_calc.data import SCHRIFTSTEIN_SYSTEM_NAMES
 def _get_system_gui_category(system_name: str) -> str:
     """EN: Map a system to its GUI tab, or "" for systems that get no level input row."""
     if system_name == "amulette":
-        return "Amulets"
+        return "Charms"
     if system_name in SCHRIFTSTEIN_SYSTEM_NAMES:
-        return "Script Stones"
+        return "Rune Stones"
     if system_name.startswith("veredelung_"):
-        return "Refine"
+        return "Refines"
     if system_name.startswith("myoboku_"):
         return "Mt. Myoboku"
     if system_name.startswith("geist_"):
-        return "Spirits"
+        return "Summons"
     if system_name.startswith("geheimrolle_"):
         return "Secret Scrolls"
     return ""
 
 
 CATEGORY_HINTS: dict[str, str] = {
-    "Amulets": "The amulet gives a percentage bonus on total Script Stone tempo.",
-    "Script Stones": "Five individual Script Stones, each with its own level (0 = not unlocked yet).",
-    "Refine": "Five equipment slots, each with its own refine level.",
+    "Charms": "The charm gives a percentage bonus on total Rune Stone tempo.",
+    "Rune Stones": "Five individual Rune Stones, each with its own level (0 = not unlocked yet).",
+    "Refines": "Five equipment slots, each with its own refine level.",
     "Mt. Myoboku": "The five training tracks of Mt. Myoboku.",
-    "Spirits": "Pick the stage level for each spirit.",
+    "Summons": "Pick the stage level for each summon.",
     "Secret Scrolls": "Level per Secret Scroll (0 = not unlocked).",
 }
 

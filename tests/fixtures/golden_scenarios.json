@@ -63,7 +63,7 @@
           "start": 0,
           "end": 5,
           "speed_gained": 916.9999999999999,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -141,31 +141,31 @@
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -261,7 +261,7 @@
           "start": 0,
           "end": 5,
           "speed_gained": 916.9999999999999,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -321,31 +321,31 @@
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -451,7 +451,7 @@
           "start": 0,
           "end": 6,
           "speed_gained": 1408.5,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -523,31 +523,31 @@
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 9,
           "speed_gained": 275.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 10,
           "speed_gained": 370.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 10,
           "speed_gained": 370.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -638,7 +638,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 102.75,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "myoboku_balance": {
           "start": 0,
@@ -668,31 +668,31 @@
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -783,7 +783,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 118.5,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "myoboku_balance": {
           "start": 0,
@@ -813,31 +813,31 @@
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -943,7 +943,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 108.0,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -985,31 +985,31 @@
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -1112,7 +1112,7 @@
           "start": 0,
           "end": 8,
           "speed_gained": 7800.0,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -1226,31 +1226,31 @@
           "start": 0,
           "end": 14,
           "speed_gained": 1200.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 14,
           "speed_gained": 1200.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 14,
           "speed_gained": 1200.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 14,
           "speed_gained": 1200.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 14,
           "speed_gained": 1200.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -1356,7 +1356,7 @@
           "start": 3,
           "end": 6,
           "speed_gained": 1279.5,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -1440,25 +1440,25 @@
           "start": 8,
           "end": 9,
           "speed_gained": 65.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 8,
           "end": 10,
           "speed_gained": 160.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 5,
           "end": 10,
           "speed_gained": 265.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 5,
           "end": 10,
           "speed_gained": 265.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 5,
@@ -1559,7 +1559,7 @@
           "start": 3,
           "end": 6,
           "speed_gained": 1023.0,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -1649,25 +1649,25 @@
           "start": 8,
           "end": 9,
           "speed_gained": 65.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 8,
           "end": 9,
           "speed_gained": 65.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 5,
           "end": 9,
           "speed_gained": 170.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 5,
           "end": 9,
           "speed_gained": 170.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 5,
@@ -1763,7 +1763,7 @@
           "start": 0,
           "end": 4,
           "speed_gained": 435.0,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -1811,37 +1811,37 @@
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "teamarbeit": {
           "start": 0,
           "end": 0,
           "speed_gained": 441.0,
-          "system_name": "Teamwork"
+          "system_name": "Ninja Assists"
         },
         "veredelung_helm": {
           "start": 0,
@@ -1927,7 +1927,7 @@
           "start": 0,
           "end": 2,
           "speed_gained": 86.25,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -1963,31 +1963,31 @@
           "start": 0,
           "end": 5,
           "speed_gained": 105.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 5,
           "speed_gained": 105.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 6,
           "speed_gained": 130.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 5,
           "speed_gained": 105.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,
@@ -2101,7 +2101,7 @@
           "start": 0,
           "end": 4,
           "speed_gained": 480.0,
-          "system_name": "Amulets"
+          "system_name": "Charms"
         },
         "geheimrolle_detonation": {
           "start": 0,
@@ -2149,31 +2149,31 @@
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 1"
+          "system_name": "Rune Stone 1"
         },
         "schriftstein_2": {
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 2"
+          "system_name": "Rune Stone 2"
         },
         "schriftstein_3": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 3"
+          "system_name": "Rune Stone 3"
         },
         "schriftstein_4": {
           "start": 0,
           "end": 7,
           "speed_gained": 165.0,
-          "system_name": "Script Stone 4"
+          "system_name": "Rune Stone 4"
         },
         "schriftstein_5": {
           "start": 0,
           "end": 8,
           "speed_gained": 210.0,
-          "system_name": "Script Stone 5"
+          "system_name": "Rune Stone 5"
         },
         "veredelung_helm": {
           "start": 0,

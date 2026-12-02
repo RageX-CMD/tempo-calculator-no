@@ -84,7 +84,7 @@ def _system_by_name(systems: list[PowerSystem], name: str) -> PowerSystem | None
     return next((s for s in systems if s.name == name), None)
 
 
-_CATEGORY_ORDER = ("Amulets", "Script Stones", "Teamwork", "Refine", "Mt. Myoboku", "Spirits", "Secret Scrolls")
+_CATEGORY_ORDER = ("Charms", "Rune Stones", "Ninja Assists", "Refines", "Mt. Myoboku", "Summons", "Secret Scrolls")
 _COLOR_OK = "#4cc38a"
 _COLOR_ERROR = "#e05561"
 
@@ -269,7 +269,7 @@ class TempoOptimizerApp:
         except ValueError as exc:
             if self.teamarbeit_entry is not None:
                 _set_entry_valid(self.teamarbeit_entry, False)
-            _show_error(f"Teamwork: {exc}")
+            _show_error(f"Ninja Assists: {exc}")
             raise
 
     def _beam_width_from_field(self) -> int:
@@ -554,7 +554,7 @@ class TempoOptimizerApp:
 
     def _build_level_pages(self) -> None:
         has_teamarbeit = any(s.name == "teamarbeit" for s in self.session.power_systems)
-        self.visible_categories = tuple(c for c in _CATEGORY_ORDER if c != "Teamwork" or has_teamarbeit)
+        self.visible_categories = tuple(c for c in _CATEGORY_ORDER if c != "Ninja Assists" or has_teamarbeit)
         systems_by_category: dict[str, list[PowerSystem]] = {c: [] for c in _CATEGORY_ORDER}
         for system in self.session.power_systems:
             if system.name == "teamarbeit" or system.name in EXCLUDED_SYSTEMS:
@@ -563,12 +563,12 @@ class TempoOptimizerApp:
             if category in systems_by_category:
                 systems_by_category[category].append(system)
         geist_order = {name: index for index, (name, _display) in enumerate(RED_GEIST_SPIRITS)}
-        systems_by_category["Spirits"].sort(key=lambda system: geist_order.get(system.name, 999))
+        systems_by_category["Summons"].sort(key=lambda system: geist_order.get(system.name, 999))
 
         for category in self.visible_categories:
             page = self._add_page(category)
             card_body = _make_card(page, category, CATEGORY_HINTS.get(category, ""))
-            if category == "Teamwork":
+            if category == "Ninja Assists":
                 self._build_teamwork_card(card_body)
                 continue
             category_systems = systems_by_category[category]
@@ -584,7 +584,7 @@ class TempoOptimizerApp:
         self.teamarbeit_var.set(self._profile_roster_text(self.prof_data))
         tk.Label(
             card_body,
-            text="Several Teamwork units (level + last completed step):",
+            text="Several Ninja Assists units (level + last completed step):",
             bg=UI_PANEL,
             fg=UI_TEXT,
             font=UI_FONT_LABEL,
@@ -610,7 +610,7 @@ class TempoOptimizerApp:
     def _add_level_row(self, parent: tk.Widget, row: int, column: int, system: PowerSystem) -> None:
         """EN: Add one "name + level" input row and register its variable.
 
-        Spirits get a dropdown because their levels are named stages; everything else a
+        Summons get a dropdown because their levels are named stages; everything else a
         plain number field.
 
         DE: Fügt eine Eingabezeile "Name + Level" hinzu und merkt sich deren Variable.

@@ -63,7 +63,7 @@ def _load_teamarbeit_costs(path: Path) -> tuple[PowerSystem, dict[int, int]]:
                 speed_gain=speed_gain,
             )
         )
-    return PowerSystem(name="teamarbeit", display_name="Teamwork", levels=levels), costs
+    return PowerSystem(name="teamarbeit", display_name="Ninja Assists", levels=levels), costs
 
 
 def _load_teamarbeit(path: Path) -> PowerSystem:
@@ -166,7 +166,7 @@ def _parse_teamarbeit_roster(text: str, *, level_nodes: dict[int, int]) -> dict[
             raise ValueError(f"Level must be 1-10: '{chunk}'")
         max_step = level_nodes.get(level, 0)
         if max_step <= 0:
-            raise ValueError(f"Unknown Teamwork level {level}")
+            raise ValueError(f"Unknown Ninja Assists level {level}")
         if step < 0 or step > max_step:
             raise ValueError(f"Step must be 0-{max_step} for level {level}: '{chunk}'")
         if count > 0:

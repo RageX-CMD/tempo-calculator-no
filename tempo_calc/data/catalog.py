@@ -206,7 +206,7 @@ def _expand_geist_systems(template: PowerSystem) -> list[PowerSystem]:
 # same cost/tempo table, so the loaded aggregate system is expanded into five slots
 # (same approach as Veredelung).
 SCHRIFTSTEIN_SLOTS: tuple[tuple[str, str], ...] = tuple(
-    (f"schriftstein_{index}", f"Script Stone {index}") for index in range(1, 6)
+    (f"schriftstein_{index}", f"Rune Stone {index}") for index in range(1, 6)
 )
 
 SCHRIFTSTEIN_SYSTEM_NAMES: tuple[str, ...] = tuple(name for name, _display in SCHRIFTSTEIN_SLOTS)

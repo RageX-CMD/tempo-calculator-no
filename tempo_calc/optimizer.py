@@ -572,7 +572,7 @@ def format_allocation_summary(
         lines.append("")
     lines.append("Selected system upgrades:")
     for summary in summaries.values():
-        if summary.system_name in ("Teamarbeit", "Teamwork"):
+        if summary.system_name in ("Teamarbeit", "Teamwork", "Ninja Assists"):
             lines.append(f"- {summary.system_name} (step upgrades): speed gain {summary.speed_gained:.1f}")
         else:
             lines.append(

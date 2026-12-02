@@ -103,7 +103,7 @@ def test_verify_solution_accepts_alternative_cost_path():
 
 
 def test_verify_solution_checks_teamarbeit_from_roster_steps():
-    ta = PowerSystem("teamarbeit", "Teamwork", [])
+    ta = PowerSystem("teamarbeit", "Ninja Assists", [])
     inp = OptimizerInput(
         systems=(ta,),
         current_levels={"teamarbeit": 0},
@@ -114,7 +114,7 @@ def test_verify_solution_checks_teamarbeit_from_roster_steps():
         teamarbeit_level_config=dict(EU_TEAMARBEIT_LEVEL_CONFIG),
     )
     # One unit buys steps through level 1 step 4 -> gain 22, cost 4*5=20 potions.
-    summary = UpgradeSummary("Teamwork", 0, 0, {"training_potion": 20.0}, 22.0)
+    summary = UpgradeSummary("Ninja Assists", 0, 0, {"training_potion": 20.0}, 22.0)
     verify_solution(
         inp,
         allocation={("P", "Training"): 2},

@@ -51,19 +51,19 @@ SCHEMA = 1
 
 def _category(system_name: str) -> str:
     if system_name == "amulette":
-        return "Amulets"
+        return "Charms"
     if system_name.startswith("schriftstein_"):
-        return "Script Stones"
+        return "Rune Stones"
     if system_name.startswith("veredelung_"):
-        return "Refine"
+        return "Refines"
     if system_name.startswith("myoboku_"):
         return "Mt. Myoboku"
     if system_name.startswith("geist_"):
-        return "Spirits"
+        return "Summons"
     if system_name.startswith("geheimrolle_"):
         return "Secret Scrolls"
     if system_name == "teamarbeit":
-        return "Teamwork"
+        return "Ninja Assists"
     return ""
 
 

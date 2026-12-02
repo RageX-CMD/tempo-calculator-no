@@ -128,11 +128,11 @@ def _pack_option_description(item_type: str, item_count: int) -> str:
 def _system_display_name(system_name: str, fallback: str = "") -> str:
     """EN: English display label for a tempo system id."""
     fixed = {
-        "amulette": "Amulets",
-        "teamarbeit": "Teamwork",
+        "amulette": "Charms",
+        "teamarbeit": "Ninja Assists",
         "geheimrollen": "Secret Scrolls",
-        "geister": "Spirits",
-        "schriftsteine": "Script Stones",
+        "geister": "Summons",
+        "schriftsteine": "Rune Stones",
         "veredelung_helm": "Refine Helm",
         "veredelung_klinge": "Refine Blade",
         "veredelung_ruestung": "Refine Armor",
@@ -148,7 +148,7 @@ def _system_display_name(system_name: str, fallback: str = "") -> str:
         return fixed[system_name]
     if system_name.startswith("schriftstein_"):
         suffix = system_name.rsplit("_", 1)[-1]
-        return f"Script Stone {suffix}"
+        return f"Rune Stone {suffix}"
     if system_name.startswith("geheimrolle_"):
         return fallback or system_name.replace("geheimrolle_", "Secret Scroll ").replace("_", " ").title()
     from tempo_calc.data import RED_GEIST_SPIRITS

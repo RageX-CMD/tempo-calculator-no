@@ -57,7 +57,7 @@ def _load_amulette(path: Path) -> PowerSystem:
         if speed_gain <= 0 or cost <= 0:
             continue
         levels.append(LevelRequirement(level=target_level, cost_options=[{"amulet_stone": float(cost)}], speed_gain=speed_gain))
-    return PowerSystem(name="amulette", display_name="Amulets", levels=levels)
+    return PowerSystem(name="amulette", display_name="Charms", levels=levels)
 
 def _load_myoboku_system(path: Path, system_name: str, display_name: str, item_type: str) -> PowerSystem:
     """EN: Load one Myoboku training track; a level ("Seite") costs Etappen x pro Etappe.
@@ -128,7 +128,7 @@ def _load_geister(path: Path) -> PowerSystem:
             cost_options=[{"summon_contract": cost_contracts, "unseal_mark": cost_signs}],
             speed_gain=speed_gain,
         ))
-    return PowerSystem(name="geister", display_name="Spirits", levels=levels)
+    return PowerSystem(name="geister", display_name="Summons", levels=levels)
 
 def _load_veredelung_systems(path: Path) -> list[PowerSystem]:
     """EN: Load the refinement curve and copy it onto the five equipment slots.
@@ -193,7 +193,7 @@ def _load_schriftsteine(path: Path) -> PowerSystem:
         if cost <= 0.0:
             continue
         levels.append(LevelRequirement(level=target_level, cost_options=[{"cave_key": cost}], speed_gain=speed_gain))
-    return PowerSystem(name="schriftsteine", display_name="Script Stones", levels=levels)
+    return PowerSystem(name="schriftsteine", display_name="Rune Stones", levels=levels)
 
 def _build_power_systems() -> list[PowerSystem]:
     """EN: Build all tempo systems from the CSV files under "Tempo Systems" (--use-csv)."""

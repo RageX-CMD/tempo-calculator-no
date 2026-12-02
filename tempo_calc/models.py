@@ -95,7 +95,7 @@ class JointAmuletteSchriftsteineStep:
 
     @property
     def display_name(self) -> str:
-        return "Amulets + Script Stones (combined)"
+        return "Charms + Rune Stones (combined)"
 
     def build_targets(
         self,
@@ -123,7 +123,7 @@ class TeamarbeitRosterStep:
 
     @property
     def display_name(self) -> str:
-        return "Teamwork (all units)"
+        return "Ninja Assists (all units)"
 
     def build_targets(
         self,

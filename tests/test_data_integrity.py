@@ -27,7 +27,7 @@ def conn():
 def test_systems_have_contiguous_levels(conn):
     """Levels must be gap-free from min..max.
 
-    Many systems (Amulets, Refine, Secret Scrolls) start at 2 because level 1 is the
+    Many systems (Charms, Refine, Secret Scrolls) start at 2 because level 1 is the
     unlock state with no upgrade row. That is intentional data, not a bug.
     """
     systems = conn.execute("SELECT id, name FROM tempo_system ORDER BY id").fetchall()
