@@ -365,7 +365,7 @@ def build_dump() -> str:
         ("myoboku_balance", "Myoboku Gleichgewichtstraining", "myoboku_balance.csv"),
         ("myoboku_control", "Myoboku Kontrolle", "myoboku_control.csv"),
         ("myoboku_toad", "Myoboku Krötenhandschlag", "myoboku_toad.csv"),
-        ("myoboku_tai", "Myoboku Tai Training", "myoboku_tai.csv"),
+        ("myoboku_tai", "Physical Training", "myoboku_tai.csv"),
         ("myoboku_ninjutsu", "Myoboku Nin-Jutsu-Spezialtraining", "myoboku_ninjutsu.csv"),
     ]
     for name, display, filename in myoboku_files:

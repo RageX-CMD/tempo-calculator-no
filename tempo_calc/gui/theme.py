@@ -24,7 +24,7 @@ CATEGORY_HINTS: dict[str, str] = {
     "Charms": "The charm gives a percentage bonus on total Rune Stone tempo.",
     "Rune Stones": "Five individual Rune Stones, each with its own level (0 = not unlocked yet).",
     "Refines": "Five equipment slots, each with its own refine level.",
-    "Mt. Myoboku": "The five training tracks of Mt. Myoboku.",
+    "Mt. Myoboku": "Five Mt. Myoboku Cultivation tabs (Balance Cultivation, Oil Control, Frog Kata, Physical Training, Ninjutsu Training).",
     "Summons": "Pick the stage level for each summon.",
     "Secret Scrolls": "Level per Secret Scroll (0 = not unlocked).",
 }

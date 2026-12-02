@@ -123,19 +123,19 @@
           "start": 0,
           "end": 7,
           "speed_gained": 224.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -297,25 +297,25 @@
           "start": 0,
           "end": 7,
           "speed_gained": 224.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -499,25 +499,25 @@
           "start": 0,
           "end": 7,
           "speed_gained": 224.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 7,
           "speed_gained": 224.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -644,25 +644,25 @@
           "start": 0,
           "end": 4,
           "speed_gained": 80.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 4,
           "speed_gained": 80.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -789,25 +789,25 @@
           "start": 0,
           "end": 4,
           "speed_gained": 80.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 4,
           "speed_gained": 80.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 4,
           "speed_gained": 80.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -961,25 +961,25 @@
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -1202,25 +1202,25 @@
           "start": 0,
           "end": 9,
           "speed_gained": 360.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 8,
           "speed_gained": 288.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 7,
           "speed_gained": 224.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 8,
           "speed_gained": 288.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -1416,25 +1416,25 @@
           "start": 2,
           "end": 8,
           "speed_gained": 264.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 2,
           "end": 6,
           "speed_gained": 144.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_2": {
           "start": 8,
@@ -1625,25 +1625,25 @@
           "start": 2,
           "end": 8,
           "speed_gained": 264.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 2,
           "end": 6,
           "speed_gained": 144.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_2": {
           "start": 8,
@@ -1793,19 +1793,19 @@
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -1945,19 +1945,19 @@
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 3,
           "speed_gained": 48.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,
@@ -2125,25 +2125,25 @@
           "start": 0,
           "end": 6,
           "speed_gained": 168.0,
-          "system_name": "Myoboku Balance Training"
+          "system_name": "Balance Cultivation"
         },
         "myoboku_control": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Control"
+          "system_name": "Oil Control"
         },
         "myoboku_tai": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Tai Training"
+          "system_name": "Physical Training"
         },
         "myoboku_toad": {
           "start": 0,
           "end": 5,
           "speed_gained": 120.0,
-          "system_name": "Myoboku Toad Handshake"
+          "system_name": "Frog Kata"
         },
         "schriftstein_1": {
           "start": 0,

@@ -138,11 +138,11 @@ def _system_display_name(system_name: str, fallback: str = "") -> str:
         "veredelung_ruestung": "Refine Armor",
         "veredelung_schriftrolle": "Refine Scroll",
         "veredelung_kette": "Refine Necklace",
-        "myoboku_balance": "Myoboku Balance Training",
-        "myoboku_control": "Myoboku Control",
-        "myoboku_toad": "Myoboku Toad Handshake",
-        "myoboku_tai": "Myoboku Tai Training",
-        "myoboku_ninjutsu": "Myoboku Ninjutsu Training",
+        "myoboku_balance": "Balance Cultivation",
+        "myoboku_control": "Oil Control",
+        "myoboku_toad": "Frog Kata",
+        "myoboku_tai": "Physical Training",
+        "myoboku_ninjutsu": "Ninjutsu Training",
     }
     if system_name in fixed:
         return fixed[system_name]
